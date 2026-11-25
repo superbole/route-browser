@@ -96,6 +96,27 @@ def parse_tcx(raw):
     return thin(records())
 
 
+def parse_gpx(raw):
+    """GPX bytes -> cache points. No distance in GPX, so d is None (the page fills it from geometry)."""
+    def val(el, name):  # first descendant with this local name, as float
+        for x in el.iter():
+            if x.tag.rsplit("}", 1)[-1] == name and x.text and x.text.strip():
+                return float(x.text)
+        return None
+
+    def records():
+        for tp in ET.fromstring(raw).iter():
+            if tp.tag.rsplit("}", 1)[-1] != "trkpt":
+                continue
+            ts = next((x.text for x in tp if x.tag.rsplit("}", 1)[-1] == "time"), None)
+            hr, pw = val(tp, "hr"), val(tp, "power")
+            yield (float(tp.get("lat")), float(tp.get("lon")),
+                   dt.datetime.fromisoformat(ts.strip().replace("Z", "+00:00")) if ts else None,
+                   None, val(tp, "ele"),
+                   None if hr is None else int(hr), None if pw is None else int(pw))
+    return thin(records())
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--since", default=(dt.date.today() - dt.timedelta(days=365)).isoformat())
@@ -134,9 +155,10 @@ def main():
                 names = zf.namelist()
                 fit = next((n for n in names if n.lower().endswith(".fit")), None)
                 tcx = next((n for n in names if n.lower().endswith(".tcx")), None)
-                if not (fit or tcx):
-                    raise ValueError(f"no FIT or TCX file in the download: {names}")
-                pts = parse_fit(zf.read(fit)) if fit else parse_tcx(zf.read(tcx))
+                gpx = next((n for n in names if n.lower().endswith(".gpx")), None)
+                if not (fit or tcx or gpx):
+                    raise ValueError(f"no FIT, TCX or GPX file in the download: {names}")
+                pts = parse_fit(zf.read(fit)) if fit else parse_tcx(zf.read(tcx)) if tcx else parse_gpx(zf.read(gpx))
         except Exception as e:  # one bad file must not stop the pull; it is retried next run
             failed += 1
             failed_log[str(aid)] = {**{k: a.get(k) for k in SUMMARY}, "activityType": {"typeKey": a["activityType"]["typeKey"]}}
