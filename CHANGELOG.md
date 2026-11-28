@@ -2,6 +2,14 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-11-28 — retry failed downloads, GPX, and a km filter for New spots
+- B1 (#4, merged 2026-11-24): a download that failed is retried on every run until it succeeds.
+- B2 (#6): `fetch.py` reads `.gpx` downloads after `.fit` and `.tcx`. GPX has no distance, so the page
+  fills it from geometry. Only `trkpt` is read.
+- B3 (#7): New spots gets an "at least N km" box. Checked in a browser on the real cache before merge.
+- All three were built by the private AFK firings and reviewed before merge. Next is a CI workflow (B4),
+  since the repo has none.
+
 ### 2026-11-24 — New spots for finding a test road
 - Stop sliders and the loop / one-way / ride-time filters show on both Routes and New spots (one set,
   moved between tabs). Shortest stretch goes to 60 min, with an optional longest.
