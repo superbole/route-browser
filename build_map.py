@@ -254,6 +254,7 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
   <div class="row">on at least <input type="range" id="share" min="10" max="60" step="5" value="25"> <span id="sharev"></span> of the rides there</div>
   <div class="row">Shortest stretch <input type="range" id="minlen" min="4" max="60" step="1" value="8"> <span id="minv"></span>
     longest <input type="number" id="maxlen" min="1" step="5" placeholder="any" style="width:64px"> min</div>
+  <div class="row">New spots: at least <input type="number" id="minkm" min="0" step="1" placeholder="any" style="width:64px"> km</div>
   <div class="mute">Less strict: speed slider left (only real slowdowns count), rides slider right (only spots where you often slow count).</div>
   <div class="row">Show <select id="rkind"><option value="">loops and one way</option><option value="loop">loops only</option>
     <option value="one">one way only</option></select> moving <input type="number" id="rmin" min="0" step="5" placeholder="any" style="width:64px">
@@ -300,7 +301,7 @@ document.getElementById('loading').remove();
 __MATCHER__
 const $ = id => document.getElementById(id);
 // ticks and sliders are remembered in this browser (per viewer, never shared); the page works without it
-const KEEP = ['home', 'either', 'slow', 'share', 'minlen', 'maxlen', 'rad', 'rkind', 'rmin', 'rmax', 'beither', 'tmin', 'tkmh'];
+const KEEP = ['home', 'either', 'slow', 'share', 'minlen', 'maxlen', 'minkm', 'rad', 'rkind', 'rmin', 'rmax', 'beither', 'tmin', 'tkmh'];
 const kept = (() => { try { return JSON.parse(localStorage.getItem('route-browser-ui') || '{}'); } catch (e) { return {}; } })();
 const BOX = {routes: 'routebox', places: 'placebox', spots: 'spotbox', ab: 'abbox', build: 'buildbox'};
 let tab = BOX[kept.tab] ? kept.tab : 'routes';
@@ -378,7 +379,7 @@ function recompute() {
   ROUTES.forEach(x => { x.stretches = stretches(byId[x.med], x, lvl, share, minS, maxS); x.warm = x.stretches.warm; x.home = x.stretches.home; });
 }
 recompute();
-['slow', 'share', 'minlen', 'maxlen'].forEach(id => $(id).oninput = () => { recompute(); if (selRoute) pickRoute(selRoute, true); else { renderRoutes(); renderSpots(); } });
+['slow', 'share', 'minlen', 'maxlen', 'minkm'].forEach(id => $(id).oninput = () => { recompute(); if (selRoute) pickRoute(selRoute, true); else { renderRoutes(); renderSpots(); } });
 // routes table: click a heading to sort; the kind and moving-time filters narrow it (e.g. a 1-hour loop: loops, 50 to 70)
 let rSort = 'n', rDir = -1;
 const RCOLS = [['name', 'Route', x => rname(x)], ['n', 'Rides', x => x.ids.length], ['km', 'km', x => x.km], ['mv', 'Moving', x => x.mv],
@@ -500,12 +501,12 @@ const brg = (r, d) => (Math.atan2((r.lon[d.j] - r.lon[d.i]) * Math.cos(r.lat[d.i
 const share = (a, b) => { let n = 0; a.forEach(q => n += b.has(q)); return n / Math.min(a.size, b.size); };
 function findSpots() {  // the length filter covers climbs here too: this list is for picking a place to ride
   const all = [], minS = +$('minlen').value * 60, maxS = $('maxlen').value === '' ? Infinity : $('maxlen').value * 60;
-  const ids = new Set(visible(true).map(r => r.id));
+  const ids = new Set(visible(true).map(r => r.id)), minKm = +$('minkm').value;  // blank is 0: any length
   ROUTES.filter(x => routeOk(x, ids)).forEach(x => { const r = byId[x.med];
     [...x.stretches.map(d => ({x, r, d, kind: 'No stops'})), ...x.climbs.filter(d => d.s >= minS && d.s <= maxS).map(d => ({x, r, d, kind: 'Climb'}))].forEach(c => {
       c.cells = new Set(); for (let k = c.d.i; k <= c.d.j; k++) c.cells.add(ck(r.lat[k], r.lon[k]));
       let u = 0; c.cells.forEach(q => u += usedCells.has(q));
-      if (u / c.cells.size < .2) { c.b = brg(r, c.d); all.push(c); } }); });
+      if (c.d.len >= minKm && u / c.cells.size < .2) { c.b = brg(r, c.d); all.push(c); } }); });
   all.sort((a, b) => b.d.s - a.d.s);
   SPOTS = [];
   for (const c of all) {  // the same road on several routes is one spot; seen the other way round, it is "both ways"
