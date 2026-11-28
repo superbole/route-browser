@@ -32,7 +32,7 @@ build_map.py on c.d.len, would list what fits directly (about 22 km+ for 30 min 
 The test window added 2026-11-24 already answers "does it fit" for one spot; this is the search.
 
 ## B4. Add a CI workflow that runs the self-test on every PR
-`Sonnet` · effort `medium` · `AFK/Auto` · added `2026-11-28`
+`Sonnet` · effort `medium` · `AFK/Auto` · added `2026-11-28` · issue `#5`
 The repo is public and has no `.github/workflows` at all, so an AFK PR's only test evidence is
 the worker's own report. `python build_map.py --self-test` already exists and passed on the
 B2 and B3 AFK branches (2026-11-25/26). Shape: one workflow on `pull_request` and pushes to
