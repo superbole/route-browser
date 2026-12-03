@@ -2,6 +2,11 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-03 — CI runs the self-test on every PR
+- **B4 closed.** #8: `.github/workflows/selftest.yml` runs `python build_map.py --self-test` on every pull
+  request and every push to `main` (ubuntu-latest, Python 3.12, Node 22 for the matcher). Its first run on the
+  PR passed. Built by the Wed 22:30 AFK firing, reviewed and merged by Sheldon.
+
 ### 2026-11-28 — retry failed downloads, GPX, and a km filter for New spots
 - B1 (#4, merged 2026-11-24): a download that failed is retried on every run until it succeeds.
 - B2 (#6): `fetch.py` reads `.gpx` downloads after `.fit` and `.tcx`. GPX has no distance, so the page

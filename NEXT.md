@@ -2,7 +2,7 @@
 
 ## Queue
 
-1. **Add a CI workflow that runs the self-test on every PR** — Sonnet · medium · AFK/Auto → [BACKLOG.md B4](BACKLOG.md)
+Empty. The backlog has no open item.
 
 ---
 Route browser: your Garmin rides on one local page (repeat routes, repeat places, A to B, route builder).
