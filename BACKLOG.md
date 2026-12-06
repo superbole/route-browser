@@ -1,5 +1,5 @@
 # BACKLOG — route-browser
-<!-- last-id: 7 -->
+<!-- last-id: 8 -->
 
 Everything worth doing that is NOT in `NEXT.md`'s Queue. Unbounded and unordered —
 the ordering that matters lives in the Queue, which is capped at 5 and refilled from here.
@@ -21,6 +21,15 @@ sample each road at 25 m and score it with the page's `alike()` (same profile ma
 questions: chaining OSM ways across junctions into long enough runs, and whether OSM
 `highway=traffic_signals` nodes can stand in for the Stopped column. Check first on a road
 you have ridden: does the DEM profile match the ride's to within ~2 m?
+
+## B8. Roads alike got 3x slower in #12
+`Opus` · effort `high` · `HITL/Auto` · added `2026-12-06` · queued
+Brief: [alike-speed](briefs/alike-speed.md)
+Measured after #12 merged, on the full history in Node: a 1.5 km search went from ~6 s (#9) to
+~20 s at the default sliders and ~130 s with length ±30%. A profile puts most of it in the new
+"one row per road" grouping loop at the end of `alike()`, which runs `dist` scans for every hit
+against the reference and every listed place; a bounding-box prefilter should remove most of it.
+Breaks the aim line "the page stays fast on a full history". Numbers and method in the brief.
 
 ## B7. Rides with broken heights pollute Roads alike
 `Sonnet` · effort `medium` · `AFK/Auto` · added `2026-12-06` · issue `#11` · queued

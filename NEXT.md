@@ -2,14 +2,12 @@
 
 ## Queue
 
-1. **Drop rides with broken heights from Roads alike (B7)** — Sonnet · medium · AFK/Auto · blocked by W2
+1. **Make Roads alike fast again (B8)** — Opus · high · HITL/Auto
+   Brief: [briefs/alike-speed.md](briefs/alike-speed.md)
+   #12 made a search ~3x slower (~20 s, ~130 s with length ±30%); most of it is the grouping loop. Ahead of B7 because of the aim line.
+2. **Drop rides with broken heights from Roads alike (B7)** — Sonnet · medium · AFK/Auto
    Brief: [briefs/broken-heights.md](briefs/broken-heights.md)
    About 1 ride in 10 has heights that make the new profile search unreliable; pick a rule and measure it.
-
-## Watching
-
-**W2. PR #12 merged (Roads alike tolerances)** — `Sonnet` · effort `medium` · `HITL/Auto` · added `2026-12-06` · check after `PR #12 merged`
-   Review and merge PR #12; one search with the length slider at ±30% on the real history shows whether 7 passes is too slow. Item 1 waits on it because both change the roads-alike self-test. Once merged: pull main here, unblock item 1.
 
 ---
 Route browser: your Garmin rides on one local page (repeat routes, repeat places, A to B, route builder).

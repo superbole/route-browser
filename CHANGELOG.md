@@ -2,6 +2,13 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-06 — #12 merged: Roads alike tolerances, and it is slower
+- #12 merged (slope, length and bend tolerances, Differs column, one row per road; details in the entry below).
+  W2 closed: `main` pulled here, self-test passes (13 roads-alike assertions), page rebuilt, branch deleted.
+- Timed on the full history (3,095 rides, `alike()` in Node on the page data): a 1.5 km search takes ~20 s at the
+  default sliders and ~130 s with length ±30%, against ~6 s for #9's code on the same data. A profile puts most of
+  it in the new grouping loop. Queued as B8, ahead of B7. Numbers and method: [briefs/alike-speed.md](briefs/alike-speed.md).
+
 ### 2026-12-06 — #9 merged; tolerances follow-up opened as #12
 - #9 merged (entry below). Two later commits on its branch (leave out the marked road; steepness, length and bend
   tolerances) were not in it: moved to `feat/alike-tolerances` off `main` as PR #12, self-test passing (13 roads-alike
