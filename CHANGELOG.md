@@ -14,6 +14,11 @@ Newest first. What shipped and when; why it is like this is in [docs/decisions.m
   height profile over the same length, either way round, closest first, with distance from home, how many rides it
   was found on and how many stopped there. Click one for it on the map and its profile against yours. Asked for
   to find another dip-sprint venue (downhill run-in, flat sprint, rise to slow a fixed gear).
+- The results leave out the marked road itself and list each other road once (a window shifted along it, or ridden
+  the other way, joins its row); click a heading to sort.
+- Sliders loosen the match: each half steeper or gentler (default ±20%), longer or shorter at the same gradients
+  (default off, 10% steps), bends per km within a limit (default ±50%, give or take 20 deg/km). A Differs column says
+  how each place departs from yours. Self-test: 13 roads-alike assertions, was 7.
 - The page now carries each ride's heights (24.2 MB, was 22.3).
 - The self-test prints stderr as well as stdout, so a failure after earlier tests passed is shown, and pipes its
   JavaScript to node as UTF-8 (in the Windows code page a non-ASCII character hung it instead of failing).

@@ -214,56 +214,102 @@ function ways(G, S, T, n) {  // the fastest way, then up to n-1 others: re-run w
 }
 // roads like this one: a stretch's height profile (every 25 m, smoothed over 125 m, its own mean taken off so only the shape
 // counts) slid along every ride, both ways round, scored by the root-mean-square height difference in metres.
-// ponytail: same length only, no stretching; try a few scale factors if a slightly longer or shorter venue should match too
+// Tolerances (fractions): tol.s and tol.e let the first and second half be that much steeper or gentler (each half's
+// gradient scaled by the factor that fits best, within the limit); tol.l tries the stretch that much longer or shorter,
+// same gradients, in 10% steps. ponytail: each length step is a full pass (±30% = 7 passes); an FFT would make it cheap
 const STEP = 25;
-function profile(r) {  // smoothed height every STEP m of distance, and the track point nearest each sample; cached on the ride
-  if (r.pf !== undefined) return r.pf;
+function profile(r) {  // smoothed height every STEP m of distance, the track point nearest each sample, and the turning so
+  if (r.pf !== undefined) return r.pf;  // far (T); cached on the ride
   const N = r.dd.length;
   if (!r.ele || N < 2) return r.pf = null;
-  const n = Math.floor(r.dd[N - 1] / STEP) + 1, raw = new Float64Array(n), ix = new Int32Array(n), a = new Float64Array(n);
+  const n = Math.floor(r.dd[N - 1] / STEP) + 1, ix = new Int32Array(n), raw = [0, 1, 2].map(() => new Float64Array(n));
   for (let s = 0, k = 0; s < n; s++) {
     const m = s * STEP; while (k < N - 2 && r.dd[k + 1] <= m) k++;
     const span = r.dd[k + 1] - r.dd[k], f = span > 0 ? Math.min(1, Math.max(0, (m - r.dd[k]) / span)) : 0;
-    raw[s] = r.ele[k] + (r.ele[k + 1] - r.ele[k]) * f; ix[s] = f < .5 ? k : k + 1;
+    [r.ele, r.lat, r.lon].forEach((v, c) => raw[c][s] = v[k] + (v[k + 1] - v[k]) * f); ix[s] = f < .5 ? k : k + 1;
   }
-  for (let s = 0; s < n; s++) { let t = 0, c = 0;
-    for (let q = Math.max(0, s - 2); q <= Math.min(n - 1, s + 2); q++) { t += raw[q]; c++; } a[s] = t / c; }
-  return r.pf = {a, ix};
+  const [a, la, lo] = raw.map(v => { const o = new Float64Array(n);  // each smoothed over 125 m: GPS wobble is not a bend
+    for (let s = 0; s < n; s++) { let t = 0, c = 0;
+      for (let q = Math.max(0, s - 2); q <= Math.min(n - 1, s + 2); q++) { t += v[q]; c++; } o[s] = t / c; } return o; });
+  const T = new Float64Array(n), cs = Math.cos(la[0] * Math.PI / 180), hd = s => Math.atan2((lo[s + 1] - lo[s]) * cs, la[s + 1] - la[s]);
+  for (let s = 1; s < n - 1; s++) { const d = Math.abs(hd(s) - hd(s - 1)) * 180 / Math.PI;  // T[s]: degrees turned, either way, up to s
+    T[s] = T[s - 1] + Math.min(d, 360 - d); }
+  if (n > 1) T[n - 1] = T[n - 2];
+  return r.pf = {a, ix, T};
 }
-function alike(rides, ref, i, j, top = 25) {  // places shaped like ref's i..j, best first; each ride offers its 3 best windows a way
-  const R = profile(ref), s0 = Math.round(ref.dd[i] / STEP), W = Math.round((ref.dd[j] - ref.dd[i]) / STEP) + 1;
-  if (!R || W < 4 || s0 + W > R.a.length) return null;
-  const fw = Array.from(R.a.subarray(s0, s0 + W)), mu = fw.reduce((x, y) => x + y) / W;
-  for (let t = 0; t < W; t++) fw[t] -= mu;
-  const Q2 = fw.reduce((x, y) => x + y * y, 0), hits = [];
-  for (const r of rides) {
-    const P = profile(r); if (!P || P.a.length < W) continue;
-    const a = P.a, n = a.length - W + 1, S = new Float64Array(a.length + 1), S2 = new Float64Array(a.length + 1);
-    for (let k = 0; k < a.length; k++) { S[k + 1] = S[k] + a[k]; S2[k + 1] = S2[k] + a[k] * a[k]; }
-    for (const rev of [false, true]) {  // rev: this ride went the other way, so read the shape backwards
-      const e = new Float64Array(n);
-      for (let s = 0; s < n; s++) {
-        let dot = 0; for (let t = 0; t < W; t++) dot += a[s + t] * fw[rev ? W - 1 - t : t];
-        const m = (S[s + W] - S[s]) / W;  // sum((a - m - q)^2) = sum(a^2) - W m^2 - 2 sum(a q) + sum(q^2), as sum(q) = 0
-        e[s] = Math.sqrt(Math.max(0, S2[s + W] - S2[s] - W * m * m - 2 * dot + Q2) / W);
-      }
-      for (let b = 0; b < 3; b++) {
-        let best = -1; for (let s = 0; s < n; s++) if (e[s] < Infinity && (best < 0 || e[s] < e[best])) best = s;
-        if (best < 0) break;
-        const p = P.ix[best], q = P.ix[best + W - 1];
-        hits.push({r, s: best, W, e: e[best], rev, k1: rev ? q : p, k2: rev ? p : q});  // k1 = where the shape starts
-        for (let s = Math.max(0, best - W + 1); s < Math.min(n, best + W); s++) e[s] = Infinity;
+const bends = (P, s, W) => (P.T[s + W - 2] - P.T[s]) / ((W - 1) * STEP / 1000);  // degrees of turning per km over samples s..s+W-1
+function fit2(dA, dB, AA, AB, BB, a0, a1, b0, b1) {  // the (a, b) in the box minimising |c - aA - bB|^2, and its -2c.(aA+bB) + |aA+bB|^2
+  const f = (a, b) => [a, b, a * (a * AA - 2 * dA) + b * (b * BB - 2 * dB) + 2 * a * b * AB];
+  const cl = (v, lo, hi) => Math.min(hi, Math.max(lo, v)), det = AA * BB - AB * AB, c = [];
+  if (det > 1e-9) { const a = (dA * BB - dB * AB) / det, b = (dB * AA - dA * AB) / det;
+    if (a >= a0 && a <= a1 && b >= b0 && b <= b1) return f(a, b); }
+  for (const a of [a0, a1]) c.push(f(a, cl((dB - a * AB) / (BB || 1e-9), b0, b1)));  // else the best lies on an edge of the box
+  for (const b of [b0, b1]) c.push(f(cl((dA - b * AB) / (AA || 1e-9), a0, a1), b));
+  return c.reduce((x, y) => y[2] < x[2] ? y : x);
+}
+function alike(rides, ref, i, j, top = 25, tol = {}) {  // places shaped like ref's i..j, best first; each ride offers its 3 best windows a way and length
+  const R = profile(ref), s0 = Math.round(ref.dd[i] / STEP), W0 = Math.round((ref.dd[j] - ref.dd[i]) / STEP) + 1;
+  if (!R || W0 < 4 || s0 + W0 > R.a.length) return null;
+  const fw = Array.from(R.a.subarray(s0, s0 + W0)), mu = fw.reduce((x, y) => x + y) / W0;
+  for (let t = 0; t < W0; t++) fw[t] -= mu;
+  const Q0 = fw.reduce((x, y) => x + y * y, 0), ts = tol.s || 0, te = tol.e || 0, tl = tol.l || 0, ns = Math.round(tl / .1), hits = [];
+  // tol.b: turning per km within that fraction of yours, give or take 20 deg/km (GPS wobble on a straight road reads ~10)
+  const rb = bends(R, s0, W0), blo = tol.b ? rb * (1 - tol.b) - 20 : -Infinity, bhi = tol.b ? rb * (1 + tol.b) + 20 : Infinity;
+  for (let z = -ns; z <= ns; z++) {
+    const sc = 1 + z * .1, W = Math.round((W0 - 1) * sc) + 1;
+    if (W < 4) continue;
+    const q = new Float64Array(W), A = new Float64Array(W), B = new Float64Array(W), h = (W - 1) >> 1;
+    for (let t = 0; t < W; t++) {  // the stretch sc times as long, same gradients: its height at t / sc, times sc
+      const x = s0 + Math.min(W0 - 1, t / sc), f = Math.floor(x), g = x - f;
+      q[t] = sc * (g ? R.a[f] + (R.a[f + 1] - R.a[f]) * g : R.a[f]);
+    }
+    for (let t = 0; t < W; t++) { A[t] = q[Math.min(t, h)] - q[0]; B[t] = t > h ? q[t] - q[h] : 0; }  // A + B = q - q[0]
+    const mA = A.reduce((x, y) => x + y) / W, mB = B.reduce((x, y) => x + y) / W;
+    let AA = 0, AB = 0, BB = 0;
+    for (let t = 0; t < W; t++) { A[t] -= mA; B[t] -= mB; AA += A[t] * A[t]; AB += A[t] * B[t]; BB += B[t] * B[t]; }
+    for (const r of rides) {
+      const P = profile(r); if (!P || P.a.length < W) continue;
+      const a = P.a, n = a.length - W + 1, S = new Float64Array(a.length + 1), S2 = new Float64Array(a.length + 1);
+      for (let k = 0; k < a.length; k++) { S[k + 1] = S[k] + a[k]; S2[k + 1] = S2[k] + a[k] * a[k]; }
+      for (const rev of [false, true]) {  // rev: this ride went the other way, so read the shape backwards
+        const e = new Float64Array(n), fa = new Float64Array(n), fb = new Float64Array(n);
+        for (let s = 0; s < n; s++) {
+          const bd = bends(P, s, W); if (bd < blo || bd > bhi) { e[s] = Infinity; continue; }
+          let dA = 0, dB = 0;
+          for (let t = 0; t < W; t++) { const u = rev ? W - 1 - t : t; dA += a[s + t] * A[u]; dB += a[s + t] * B[u]; }
+          const m = (S[s + W] - S[s]) / W;  // sum((a - m - aA - bB)^2) = sum(a^2) - W m^2 + fit2's part, as A and B sum to 0
+          const [x, y, v] = fit2(dA, dB, AA, AB, BB, 1 - ts, 1 + ts, 1 - te, 1 + te), nn = x * x * AA + 2 * x * y * AB + y * y * BB;
+          // the miss in metres at your stretch's size: a shrunk or flattened shape has smaller heights, so it would miss by
+          // less and win just for being small
+          e[s] = Math.sqrt(Math.max(0, S2[s + W] - S2[s] - W * m * m + v) / W * (Q0 / W0) / Math.max(nn / W, 1e-9));
+          fa[s] = x; fb[s] = y;
+        }
+        for (let b = 0; b < 3; b++) {
+          let best = -1; for (let s = 0; s < n; s++) if (e[s] < Infinity && (best < 0 || e[s] < e[best])) best = s;
+          if (best < 0) break;
+          const p = P.ix[best], q = P.ix[best + W - 1];
+          hits.push({r, s: best, W, e: e[best], rev, k1: rev ? q : p, k2: rev ? p : q,  // k1 = where the shape starts
+                     sc, fa: fa[best], fb: fb[best], bd: bends(P, best, W)});
+          for (let s = Math.max(0, best - W + 1); s < Math.min(n, best + W); s++) e[s] = Infinity;
+        }
       }
     }
   }
   hits.sort((x, y) => x.e - y.e);
-  const out = [], tol = Math.max(150, W * STEP / 10);  // one row per place: same start and end, whichever way it was ridden
+  // one row per place: a window whose middle lies on a listed place's road is that place (shifted along it, or ridden the
+  // other way), and one whose either end lies on the marked stretch is the marked road itself or a piece of it
+  const out = [], near = Math.max(150, W0 * STEP / 10);
+  const along = (r, p, q) => { const o = []; for (let k = Math.min(p, q); k <= Math.max(p, q); k++) o.push([r.lat[k], r.lon[k]]); return o; };
+  const on = (pts, la, lo) => pts.some(p => dist(la, lo, p[0], p[1]) < near), refPts = along(ref, i, j);
+  out.ref = fw; out.bend = rb;
   for (const h of hits) {
-    const r = h.r, st = segStats(r, Math.min(h.k1, h.k2), Math.max(h.k1, h.k2)), stop = st.el - st.mov > 0;
-    const g = out.find(g => dist(g.a[0], g.a[1], r.lat[h.k1], r.lon[h.k1]) < tol && dist(g.b[0], g.b[1], r.lat[h.k2], r.lon[h.k2]) < tol);
+    const r = h.r, mid = Math.round((h.k1 + h.k2) / 2);
+    if (on(refPts, r.lat[h.k1], r.lon[h.k1]) || on(refPts, r.lat[h.k2], r.lon[h.k2])) continue;
+    const st = segStats(r, Math.min(h.k1, h.k2), Math.max(h.k1, h.k2)), stop = st.el - st.mov > 0;
+    const g = out.find(g => on(g.pts, r.lat[mid], r.lon[mid]));
     if (g) { if (!g.ids.has(r.id)) { g.ids.add(r.id); g.stops += stop; g.fwd = g.fwd || !h.rev; } }
-    else if (out.length < top) out.push({...h, a: [r.lat[h.k1], r.lon[h.k1]], b: [r.lat[h.k2], r.lon[h.k2]],
-                                         ids: new Set([r.id]), stops: +stop, fwd: !h.rev, ref: fw});
+    else if (out.length < top) out.push({...h, a: [r.lat[h.k1], r.lon[h.k1]], pts: along(r, h.k1, h.k2),
+                                         ids: new Set([r.id]), stops: +stop, fwd: !h.rev});
   }
   return out;
 }
@@ -346,7 +392,11 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
   </div>
   <div class="row">Radius <input type="range" id="rad" min="30" max="500" step="10" value="100"> <span id="radv">100 m</span></div>
   <div id="summary" class="mute"></div>
-  <div id="likebox" class="row" style="display:none"><button id="like" title="Its hills and flats over the same length, anywhere you have ridden, either way round">Find roads shaped like this stretch</button></div>
+  <div id="likebox" style="display:none"><div class="row"><button id="like" title="Its hills and flats over the same length, anywhere you have ridden, either way round">Find roads shaped like this stretch</button></div>
+    <div class="row mute">Allow: first half steeper or gentler by <input type="range" id="tols" min="0" max="50" step="10" value="20"> <span id="tolsv"></span></div>
+    <div class="row mute">longer or shorter by <input type="range" id="toll" min="0" max="30" step="10" value="0"> <span id="tollv"></span> (each 10% is another pass: slower)</div>
+    <div class="row mute">second half steeper or gentler by <input type="range" id="tole" min="0" max="50" step="10" value="20"> <span id="tolev"></span></div>
+    <div class="row mute">bends per km different by <input type="range" id="tolb" min="0" max="100" step="10" value="50"> <span id="tolbv"></span> (far left: any road, straight or winding)</div></div>
   <div id="likeres"></div>
   <table id="res"></table></div>
   <div id="buildbox"><div class="mute">Click the map to drop point 1, then 2, 3 and so on; each snaps to the nearest road you have
@@ -653,27 +703,45 @@ $('either').onchange = update;
 ['from', 'to', 'home'].forEach(id => $(id).onchange = refilter);
 $('types').onchange = refilter;
 // roads shaped like the picked ride's A-to-B stretch (alike() above): the same hills and flats over the same length
-let likes = null;
+let likes = null, likeKey = 'e', likeDir = 1, likeSel = null;
 const likeLayer = L.featureGroup().addTo(map);
-function clearLikes() { likes = null; likeLayer.clearLayers(); $('likeres').innerHTML = ''; }
+const LCOLS = [['e', 'Fit'], ['diff', 'Differs'], ['home', 'From home'], ['n', 'Rides'], ['stops', 'Stopped'], ['date', 'Best ride']];
+function clearLikes() { likes = likeSel = null; likeLayer.clearLayers(); $('likeres').innerHTML = ''; }
 $('like').onclick = () => {
-  const x = selX; $('likeres').innerHTML = '<p class="mute">Searching every shown ride…</p>';
-  setTimeout(() => { likes = alike(visible(), x.r, x.i, x.j); renderLikes(x); }, 30);  // let the message paint first
+  const x = selX, tol = {s: $('tols').value / 100, l: $('toll').value / 100, e: $('tole').value / 100, b: $('tolb').value / 100};
+  $('likeres').innerHTML = '<p class="mute">Searching every shown ride…</p>';
+  setTimeout(() => { likes = alike(visible(), x.r, x.i, x.j, 25, tol); renderLikes(x, tol); }, 30);  // let the message paint first
 };
-function renderLikes(x) {
+['tols', 'toll', 'tole', 'tolb'].forEach(id => { const show = () => $(id + 'v').textContent = id === 'tolb' && $(id).value == 0 ? 'any' : '±' + $(id).value + '%';
+  show(); $(id).oninput = show; $(id).onchange = () => { if (likes) $('like').click(); }; });  // a new limit searches again
+const pct = (lbl, f) => Math.abs(f - 1) < .05 ? '' : `${lbl} ${f > 1 ? '+' : '−'}${Math.round(Math.abs(f - 1) * 100)}%`;
+function renderLikes(x, tol) {
   if (!likes) { $('likeres').innerHTML = '<p class="mute">This ride recorded no heights, or the stretch is under 100 m: pick another ride.</p>'; return; }
-  const rf = likes[0]?.ref || [], relief = Math.round(Math.max(...rf) - Math.min(...rf));
-  $('likeres').innerHTML = `<p class="mute">Places ${km(x.m)} km long with the closest shape first, from the rides the filters show.
+  const rf = likes.ref, relief = Math.round(Math.max(...rf) - Math.min(...rf));
+  likes.forEach((g, k) => Object.assign(g, {rank: k + 1, n: g.ids.size, date: g.r.s, home: HOME ? dist(HOME[0], HOME[1], g.a[0], g.a[1]) : null,
+    diff: [pct('length', g.sc), pct('1st half', g.fa), pct('2nd half', g.fb),
+           Math.abs(g.bd - likes.bend) < 20 ? '' : pct('bends', g.bd / Math.max(likes.bend, 1))].filter(Boolean).join(', ')}));
+  $('likeres').innerHTML = `<p class="mute">Places ${km(x.m)} km long${tol.l ? ` (±${Math.round(tol.l * 100)}%)` : ''} with the closest shape first, from the rides the filters show.
     Your stretch is ${relief} m from lowest to highest. Fit: the average height difference in metres once lined up, so a fit
-    well under that is the same shape (your own stretch is near 0). Rides: how many rides it was found on; Stopped: how many of those
+    well under that is the same shape. Your stretch turns ${Math.round(likes.bend)}° per km (a straight road reads about 10, a winding
+    one 300 or more). Differs: how much longer, steeper in each half, or bendier it is than yours (within the limits above).
+    Your own stretch, and roads overlapping it, are left out. Click a heading to sort. Rides: how many rides it was found on; Stopped: how many of those
     stopped on it. ↩: you have only ridden it the other way. Some older devices recorded heights badly: if the list looks
     random, pick a recent ride.</p><div id="likeplot"></div>` +
-    '<table><tr><th>#</th><th>Fit</th><th>From home</th><th>Rides</th><th>Stopped</th><th>Best ride</th></tr>' +
-    likes.map((g, k) => `<tr class="res" data-k="${k}"><td>${k + 1}</td><td>${g.e.toFixed(1)}</td>` +
-      `<td>${HOME ? km(dist(HOME[0], HOME[1], g.a[0], g.a[1])) + ' km' : ''}</td><td>${g.ids.size}</td><td>${g.stops}</td>` +
-      `<td class="n" title="${g.r.n}">${g.fwd ? '' : '↩ '}${g.r.s.slice(0, 10)} ${g.r.n}</td></tr>`).join('') + '</table>';
-  $('likeres').querySelectorAll('tr.res').forEach(tr => tr.onclick = () => {
-    $('likeres').querySelectorAll('tr.res').forEach(o => o.classList.toggle('sel', o === tr)); showLike(likes[+tr.dataset.k]); });
+    (likes.length ? '<table id="liketab"></table>' : '<p class="mute">No other place with this shape on the shown rides.</p>');
+  renderLikeTab();
+}
+function renderLikeTab() {  // click a heading to sort, like the A-to-B table; # stays the rank by fit
+  const t = $('liketab'); if (!t) return;
+  const rows = [...likes].sort((a, b) => { const x = a[likeKey], y = b[likeKey];
+    return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * likeDir; });
+  t.innerHTML = '<tr><th>#</th>' + LCOLS.map(([k, l]) => `<th data-k="${k}">${l}${k === likeKey ? (likeDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>' +
+    rows.map(g => `<tr class="res${g === likeSel ? ' sel' : ''}" data-k="${g.rank - 1}"><td>${g.rank}</td><td>${g.e.toFixed(1)}</td>` +
+      `<td>${g.diff}</td><td>${g.home != null ? km(g.home) + ' km' : ''}</td><td>${g.n}</td><td>${g.stops}</td>` +
+      `<td class="n" title="${g.r.n}">${g.fwd ? '' : '↩ '}${g.date.slice(0, 10)} ${g.r.n}</td></tr>`).join('');
+  t.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k;
+    likeDir = k === likeKey ? -likeDir : (k === 'e' || k === 'home' ? 1 : -1); likeKey = k; renderLikeTab(); });
+  t.querySelectorAll('tr.res').forEach(tr => tr.onclick = () => { likeSel = likes[+tr.dataset.k]; renderLikeTab(); showLike(likeSel); });
 }
 function showLike(g) {
   likeLayer.clearLayers();
@@ -682,11 +750,12 @@ function showLike(g) {
   likeLayer.addLayer(L.circleMarker(g.a, {radius: 7, color: '#fff', weight: 2, fillColor: '#2b8a3e', fillOpacity: 1})
     .bindTooltip('Start here: the shape runs from this end'));
   map.fitBounds(likeLayer.getBounds(), {maxZoom: 16});
-  const y = shapeOf(g), all = [...y, ...g.ref], lo = Math.min(...all), hi = Math.max(...all), w = 300, h = 90;
+  const y = shapeOf(g), all = [...y, ...likes.ref], lo = Math.min(...all), hi = Math.max(...all), w = 300, h = 90;
+  const span = Math.max(y.length, likes.ref.length) - 1;  // one distance scale, so a longer place draws longer
   const line = (v, c) => `<polyline fill="none" stroke="${c}" stroke-width="2" points="${v.map((z, t) =>
-    `${(t / (v.length - 1) * w).toFixed(1)},${(h - 4 - (z - lo) / (hi - lo || 1) * (h - 8)).toFixed(1)}`).join(' ')}"/>`;
+    `${(t / span * w).toFixed(1)},${(h - 4 - (z - lo) / (hi - lo || 1) * (h - 8)).toFixed(1)}`).join(' ')}"/>`;
   $('likeplot').innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;margin-top:6px" role="img" aria-label="Height profiles">` +
-    line(g.ref, '#868e96') + line(y, HOT) + `</svg><div class="mute">Grey: your stretch. Orange: this place, from the green dot.
+    line(likes.ref, '#868e96') + line(y, HOT) + `</svg><div class="mute">Grey: your stretch. Orange: this place, from the green dot.
     ${Math.round(hi - lo)} m from lowest to highest.</div>`;
 }
 function refilter() { update(); renderRoutes(); renderSpots(); if (pts.length) calcAll(); else G = null; }  // the builder's roads come from the filtered rides
@@ -848,9 +917,19 @@ def self_test():
     line = lambda k0, n: [(k0 + k) * 0.0002 for k in range(n)]  # noqa: E731
     alike_rides = [ride("ref", line(0, 100), 0.2, 4, [1000.0] * 20 + [1000 + v for v in shape] + [1005.0] * 19),
                    ride("same", line(0, 150), 0.25, 4, [1300.0] * 40 + [1300 + v for v in shape] + [1305.0] * 49),
+                   ride("same2", line(-10, 160), 0.25, 4, [1300.0] * 50 + [1300 + v for v in shape] + [1305.0] * 49),
                    ride("back", line(0, 100)[::-1], 0.3, 4, ([1000.0] * 20 + [1000 + v for v in shape] + [1005.0] * 19)[::-1]),
                    ride("hill", line(0, 100), 0.35, 4, [1000.0 + k for k in range(100)]),
-                   ride("flat0", line(0, 100), 0.4, 4)]
+                   ride("flat0", line(0, 100), 0.4, 4),
+                   # the dip 20% longer at the same gradients (so 20% deeper), and with its first half 30% steeper
+                   ride("long", line(0, 113), 0.45, 4, [1000.0] * 20 + [1000 + 1.2 * dip(k / 72) for k in range(73)] + [1006.0] * 20),
+                   ride("steep", line(0, 100), 0.5, 4, [1000.0] * 20 + [1000 + (1.3 * dip(k / 60) if k <= 30 else dip(k / 60) - 6)
+                                                                        for k in range(61)] + [999.0] * 19)]
+    # the dip on a road zigzagging 40 degrees either side of north every 5 points (each point still 22 m along the road)
+    zz = [1 if (k // 5) % 2 else -1 for k in range(100)]
+    zlat = [sum(0.0002 * math.cos(math.radians(40)) for _ in range(k)) for k in range(100)]
+    zlon = [0.55 + sum(0.0002 * math.sin(math.radians(40)) * zz[q] for q in range(k)) for k in range(100)]
+    alike_rides.append(ride("wiggle", zlat, zlon, 4, [1000.0] * 20 + [1000 + v for v in shape] + [1005.0] * 19))
     js = MATCHER_JS + """
 const R = %s.map(decode), A = [0, 0], B = [0.01, 0], by = id => R.find(r => r.id === id);
 const assert = (c, m) => { if (!c) { console.error('FAIL: ' + m); process.exit(1); } };
@@ -882,13 +961,25 @@ assert(ways(G, UP, snap(G, [0.005, 0.02978], 300), 3)[0].mov === 40, 'but on alo
 console.log('route builder OK: 7 assertions');
 const LK = %s.map(decode), lk = id => LK.find(r => r.id === id);
 const res = alike(LK, lk('ref'), 20, 80), at = id => res.findIndex(g => g.r.id === id);
-assert(res[0].r.id === 'ref' && res[0].e < .3, 'the marked stretch finds itself first ' + JSON.stringify(res.map(g => [g.r.id, g.e])));
-assert(at('same') > 0 && res[at('same')].e < 1 && res[at('same')].fwd, 'the same shape elsewhere, 300 m higher, is close');
-assert(at('back') > 0 && res[at('back')].e < 1 && !res[at('back')].fwd, 'and ridden the other way it is found, marked as the other way');
+assert(at('ref') < 0 && res.length, 'the marked stretch is left out of its own results ' + JSON.stringify(res.map(g => [g.r.id, g.e])));
+assert(at('same') >= 0 && res[at('same')].e < 1 && res[at('same')].fwd, 'the same shape elsewhere, 300 m higher, is close');
+assert(at('back') >= 0 && res[at('back')].e < 1 && !res[at('back')].fwd, 'and ridden the other way it is found, marked as the other way');
 assert(Math.abs(res[at('back')].a[0] - 0.004) < .001, 'its start is the end the shape runs from, not where the ride began ' + res[at('back')].a);
+const atSame = res.filter(g => Math.abs(g.a[1] - 0.25) < .001);
+assert(atSame.length === 1 && atSame[0].ids.size === 2, 'two rides of one road make one row ' + JSON.stringify(atSame.map(g => [g.r.id, g.ids.size])));
 assert(res.filter(g => g.r.id === 'hill').every(g => g.e > 3), 'a steady climb is a poor fit');
 assert(alike(LK, lk('flat0'), 20, 80) === null, 'a ride with no heights cannot be a reference');
-console.log('roads alike OK: 6 assertions');
+const fitOf = (rs, id) => Math.min(...rs.filter(g => g.r.id === id).map(g => g.e)), one = (rs, id) => rs.find(g => g.r.id === id);
+assert(fitOf(res, 'long') > 1.5 && fitOf(res, 'steep') > 1.5, 'with no tolerance a longer or steeper dip is a poor fit ' + [fitOf(res, 'long'), fitOf(res, 'steep')]);
+const rl = alike(LK, lk('ref'), 20, 80, 25, {l: .2}), rs = alike(LK, lk('ref'), 20, 80, 25, {s: .3, e: .3});
+assert(fitOf(rl, 'long') < 1 && Math.abs(one(rl, 'long').sc - 1.2) < .01, 'a 20%% length tolerance finds the longer dip ' + JSON.stringify(one(rl, 'long')?.e));
+assert(fitOf(rs, 'steep') < 1 && Math.abs(one(rs, 'steep').fa - 1.3) < .1 && Math.abs(one(rs, 'steep').fb - 1) < .1,
+       'a 30%% steepness tolerance finds the steeper start, and says so ' + JSON.stringify([one(rs, 'steep')?.e, one(rs, 'steep')?.fa, one(rs, 'steep')?.fb]));
+assert(fitOf(rs, 'same') < 1 && Math.abs(one(rs, 'same').fa - 1) < .05, 'the same shape still fits as itself');
+const rb = alike(LK, lk('ref'), 20, 80, 25, {b: .5});
+assert(fitOf(res, 'wiggle') < 1 && one(res, 'wiggle').bd > 200, 'a winding road with the same hills matches when bends are not checked ' + one(res, 'wiggle')?.bd);
+assert(!one(rb, 'wiggle') && fitOf(rb, 'same') < 1 && res.bend < 20, 'but not when they are; the straight one still does ' + res.bend);
+console.log('roads alike OK: 13 assertions');
 """ % (json.dumps(fixture), json.dumps(roads), json.dumps(alike_rides))
     # the route library: two rides of one road with a stop at the same place both times, plus another road
     def rec(rid, lon, stop_at=None):
