@@ -124,8 +124,9 @@ stretch in orange. A search also narrows the map to the rides it found; Clear br
 
 **Roads shaped like this one.** With a ride picked, Find roads shaped like this stretch looks through every ride
 the filters show for places with the same hills and flats over the same length, either way round: a dip that
-gives free speed, a flat to sprint on and a rise to slow down on, say. The list is closest first. Fit is the
-average height difference in metres once the two are lined up (your own stretch scores about 0), From home is
+gives free speed, a flat to sprint on and a rise to slow down on, say. The list is closest first; click a heading
+to sort by another column. Your own stretch, and roads overlapping it, are left out. Fit is the
+average height difference in metres once the two are lined up, From home is
 where the place starts, Rides how many rides it was found on (a lower bound), Stopped how many of those stopped on it, and ↩ means you
 have only ridden it the other way. Click a place to see it in orange from its start (green dot) and its height
 profile against yours. Pick a recent ride as the reference: some older devices recorded heights badly. A short

@@ -257,13 +257,20 @@ function alike(rides, ref, i, j, top = 25) {  // places shaped like ref's i..j, 
     }
   }
   hits.sort((x, y) => x.e - y.e);
-  const out = [], tol = Math.max(150, W * STEP / 10);  // one row per place: same start and end, whichever way it was ridden
+  // one row per place: a window whose middle lies on a listed place's road is that place (shifted along it, or ridden the
+  // other way), and one whose either end lies on the marked stretch is the marked road itself or a piece of it
+  const out = [], tol = Math.max(150, W * STEP / 10);
+  const along = (r, p, q) => { const o = []; for (let k = Math.min(p, q); k <= Math.max(p, q); k++) o.push([r.lat[k], r.lon[k]]); return o; };
+  const on = (pts, la, lo) => pts.some(p => dist(la, lo, p[0], p[1]) < tol), refPts = along(ref, i, j);
+  out.ref = fw;
   for (const h of hits) {
-    const r = h.r, st = segStats(r, Math.min(h.k1, h.k2), Math.max(h.k1, h.k2)), stop = st.el - st.mov > 0;
-    const g = out.find(g => dist(g.a[0], g.a[1], r.lat[h.k1], r.lon[h.k1]) < tol && dist(g.b[0], g.b[1], r.lat[h.k2], r.lon[h.k2]) < tol);
+    const r = h.r, mid = Math.round((h.k1 + h.k2) / 2);
+    if (on(refPts, r.lat[h.k1], r.lon[h.k1]) || on(refPts, r.lat[h.k2], r.lon[h.k2])) continue;
+    const st = segStats(r, Math.min(h.k1, h.k2), Math.max(h.k1, h.k2)), stop = st.el - st.mov > 0;
+    const g = out.find(g => on(g.pts, r.lat[mid], r.lon[mid]));
     if (g) { if (!g.ids.has(r.id)) { g.ids.add(r.id); g.stops += stop; g.fwd = g.fwd || !h.rev; } }
-    else if (out.length < top) out.push({...h, a: [r.lat[h.k1], r.lon[h.k1]], b: [r.lat[h.k2], r.lon[h.k2]],
-                                         ids: new Set([r.id]), stops: +stop, fwd: !h.rev, ref: fw});
+    else if (out.length < top) out.push({...h, a: [r.lat[h.k1], r.lon[h.k1]], pts: along(r, h.k1, h.k2),
+                                         ids: new Set([r.id]), stops: +stop, fwd: !h.rev});
   }
   return out;
 }
@@ -653,27 +660,37 @@ $('either').onchange = update;
 ['from', 'to', 'home'].forEach(id => $(id).onchange = refilter);
 $('types').onchange = refilter;
 // roads shaped like the picked ride's A-to-B stretch (alike() above): the same hills and flats over the same length
-let likes = null;
+let likes = null, likeKey = 'e', likeDir = 1, likeSel = null;
 const likeLayer = L.featureGroup().addTo(map);
-function clearLikes() { likes = null; likeLayer.clearLayers(); $('likeres').innerHTML = ''; }
+const LCOLS = [['e', 'Fit'], ['home', 'From home'], ['n', 'Rides'], ['stops', 'Stopped'], ['date', 'Best ride']];
+function clearLikes() { likes = likeSel = null; likeLayer.clearLayers(); $('likeres').innerHTML = ''; }
 $('like').onclick = () => {
   const x = selX; $('likeres').innerHTML = '<p class="mute">Searching every shown ride…</p>';
   setTimeout(() => { likes = alike(visible(), x.r, x.i, x.j); renderLikes(x); }, 30);  // let the message paint first
 };
 function renderLikes(x) {
   if (!likes) { $('likeres').innerHTML = '<p class="mute">This ride recorded no heights, or the stretch is under 100 m: pick another ride.</p>'; return; }
-  const rf = likes[0]?.ref || [], relief = Math.round(Math.max(...rf) - Math.min(...rf));
+  const rf = likes.ref, relief = Math.round(Math.max(...rf) - Math.min(...rf));
+  likes.forEach((g, k) => Object.assign(g, {rank: k + 1, n: g.ids.size, date: g.r.s, home: HOME ? dist(HOME[0], HOME[1], g.a[0], g.a[1]) : null}));
   $('likeres').innerHTML = `<p class="mute">Places ${km(x.m)} km long with the closest shape first, from the rides the filters show.
     Your stretch is ${relief} m from lowest to highest. Fit: the average height difference in metres once lined up, so a fit
-    well under that is the same shape (your own stretch is near 0). Rides: how many rides it was found on; Stopped: how many of those
+    well under that is the same shape. Your own stretch, and roads overlapping it, are left out. Click a heading to sort. Rides: how many rides it was found on; Stopped: how many of those
     stopped on it. ↩: you have only ridden it the other way. Some older devices recorded heights badly: if the list looks
     random, pick a recent ride.</p><div id="likeplot"></div>` +
-    '<table><tr><th>#</th><th>Fit</th><th>From home</th><th>Rides</th><th>Stopped</th><th>Best ride</th></tr>' +
-    likes.map((g, k) => `<tr class="res" data-k="${k}"><td>${k + 1}</td><td>${g.e.toFixed(1)}</td>` +
-      `<td>${HOME ? km(dist(HOME[0], HOME[1], g.a[0], g.a[1])) + ' km' : ''}</td><td>${g.ids.size}</td><td>${g.stops}</td>` +
-      `<td class="n" title="${g.r.n}">${g.fwd ? '' : '↩ '}${g.r.s.slice(0, 10)} ${g.r.n}</td></tr>`).join('') + '</table>';
-  $('likeres').querySelectorAll('tr.res').forEach(tr => tr.onclick = () => {
-    $('likeres').querySelectorAll('tr.res').forEach(o => o.classList.toggle('sel', o === tr)); showLike(likes[+tr.dataset.k]); });
+    (likes.length ? '<table id="liketab"></table>' : '<p class="mute">No other place with this shape on the shown rides.</p>');
+  renderLikeTab();
+}
+function renderLikeTab() {  // click a heading to sort, like the A-to-B table; # stays the rank by fit
+  const t = $('liketab'); if (!t) return;
+  const rows = [...likes].sort((a, b) => { const x = a[likeKey], y = b[likeKey];
+    return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * likeDir; });
+  t.innerHTML = '<tr><th>#</th>' + LCOLS.map(([k, l]) => `<th data-k="${k}">${l}${k === likeKey ? (likeDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>' +
+    rows.map(g => `<tr class="res${g === likeSel ? ' sel' : ''}" data-k="${g.rank - 1}"><td>${g.rank}</td><td>${g.e.toFixed(1)}</td>` +
+      `<td>${g.home != null ? km(g.home) + ' km' : ''}</td><td>${g.n}</td><td>${g.stops}</td>` +
+      `<td class="n" title="${g.r.n}">${g.fwd ? '' : '↩ '}${g.date.slice(0, 10)} ${g.r.n}</td></tr>`).join('');
+  t.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k;
+    likeDir = k === likeKey ? -likeDir : (k === 'e' || k === 'home' ? 1 : -1); likeKey = k; renderLikeTab(); });
+  t.querySelectorAll('tr.res').forEach(tr => tr.onclick = () => { likeSel = likes[+tr.dataset.k]; renderLikeTab(); showLike(likeSel); });
 }
 function showLike(g) {
   likeLayer.clearLayers();
@@ -682,11 +699,11 @@ function showLike(g) {
   likeLayer.addLayer(L.circleMarker(g.a, {radius: 7, color: '#fff', weight: 2, fillColor: '#2b8a3e', fillOpacity: 1})
     .bindTooltip('Start here: the shape runs from this end'));
   map.fitBounds(likeLayer.getBounds(), {maxZoom: 16});
-  const y = shapeOf(g), all = [...y, ...g.ref], lo = Math.min(...all), hi = Math.max(...all), w = 300, h = 90;
+  const y = shapeOf(g), all = [...y, ...likes.ref], lo = Math.min(...all), hi = Math.max(...all), w = 300, h = 90;
   const line = (v, c) => `<polyline fill="none" stroke="${c}" stroke-width="2" points="${v.map((z, t) =>
     `${(t / (v.length - 1) * w).toFixed(1)},${(h - 4 - (z - lo) / (hi - lo || 1) * (h - 8)).toFixed(1)}`).join(' ')}"/>`;
   $('likeplot').innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;margin-top:6px" role="img" aria-label="Height profiles">` +
-    line(g.ref, '#868e96') + line(y, HOT) + `</svg><div class="mute">Grey: your stretch. Orange: this place, from the green dot.
+    line(likes.ref, '#868e96') + line(y, HOT) + `</svg><div class="mute">Grey: your stretch. Orange: this place, from the green dot.
     ${Math.round(hi - lo)} m from lowest to highest.</div>`;
 }
 function refilter() { update(); renderRoutes(); renderSpots(); if (pts.length) calcAll(); else G = null; }  // the builder's roads come from the filtered rides
@@ -848,6 +865,7 @@ def self_test():
     line = lambda k0, n: [(k0 + k) * 0.0002 for k in range(n)]  # noqa: E731
     alike_rides = [ride("ref", line(0, 100), 0.2, 4, [1000.0] * 20 + [1000 + v for v in shape] + [1005.0] * 19),
                    ride("same", line(0, 150), 0.25, 4, [1300.0] * 40 + [1300 + v for v in shape] + [1305.0] * 49),
+                   ride("same2", line(-10, 160), 0.25, 4, [1300.0] * 50 + [1300 + v for v in shape] + [1305.0] * 49),
                    ride("back", line(0, 100)[::-1], 0.3, 4, ([1000.0] * 20 + [1000 + v for v in shape] + [1005.0] * 19)[::-1]),
                    ride("hill", line(0, 100), 0.35, 4, [1000.0 + k for k in range(100)]),
                    ride("flat0", line(0, 100), 0.4, 4)]
@@ -882,13 +900,15 @@ assert(ways(G, UP, snap(G, [0.005, 0.02978], 300), 3)[0].mov === 40, 'but on alo
 console.log('route builder OK: 7 assertions');
 const LK = %s.map(decode), lk = id => LK.find(r => r.id === id);
 const res = alike(LK, lk('ref'), 20, 80), at = id => res.findIndex(g => g.r.id === id);
-assert(res[0].r.id === 'ref' && res[0].e < .3, 'the marked stretch finds itself first ' + JSON.stringify(res.map(g => [g.r.id, g.e])));
-assert(at('same') > 0 && res[at('same')].e < 1 && res[at('same')].fwd, 'the same shape elsewhere, 300 m higher, is close');
-assert(at('back') > 0 && res[at('back')].e < 1 && !res[at('back')].fwd, 'and ridden the other way it is found, marked as the other way');
+assert(at('ref') < 0 && res.length, 'the marked stretch is left out of its own results ' + JSON.stringify(res.map(g => [g.r.id, g.e])));
+assert(at('same') >= 0 && res[at('same')].e < 1 && res[at('same')].fwd, 'the same shape elsewhere, 300 m higher, is close');
+assert(at('back') >= 0 && res[at('back')].e < 1 && !res[at('back')].fwd, 'and ridden the other way it is found, marked as the other way');
 assert(Math.abs(res[at('back')].a[0] - 0.004) < .001, 'its start is the end the shape runs from, not where the ride began ' + res[at('back')].a);
+const atSame = res.filter(g => Math.abs(g.a[1] - 0.25) < .001);
+assert(atSame.length === 1 && atSame[0].ids.size === 2, 'two rides of one road make one row ' + JSON.stringify(atSame.map(g => [g.r.id, g.ids.size])));
 assert(res.filter(g => g.r.id === 'hill').every(g => g.e > 3), 'a steady climb is a poor fit');
 assert(alike(LK, lk('flat0'), 20, 80) === null, 'a ride with no heights cannot be a reference');
-console.log('roads alike OK: 6 assertions');
+console.log('roads alike OK: 7 assertions');
 """ % (json.dumps(fixture), json.dumps(roads), json.dumps(alike_rides))
     # the route library: two rides of one road with a stop at the same place both times, plus another road
     def rec(rid, lon, stop_at=None):
