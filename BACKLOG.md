@@ -9,7 +9,7 @@ Where the repo has GitHub Issues, `tools/sync_backlog.py` mirrors this file to t
 file is the writer and Issues is the copy that survives a lost machine.
 
 ## B6. Find roads shaped like a marked stretch on roads never ridden
-`Opus` · effort `high` · `HITL/Plan` · added `2026-12-06`
+`Opus` · effort `high` · `HITL/Plan` · added `2026-12-06` · issue `#10`
 Roads alike (A to B, 2026-12-06) only searches your own rides, because heights come from the
 device. The ask was a new dip-sprint venue: a downhill run-in, a flat for the sprint, then a
 rise to slow a fixed gear, and the best candidates may be roads never ridden. Needs two new
@@ -23,7 +23,7 @@ questions: chaining OSM ways across junctions into long enough runs, and whether
 you have ridden: does the DEM profile match the ride's to within ~2 m?
 
 ## B7. Rides with broken heights pollute Roads alike
-`Sonnet` · effort `medium` · `AFK/Auto` · added `2026-12-06` · queued
+`Sonnet` · effort `medium` · `AFK/Auto` · added `2026-12-06` · issue `#11` · queued
 Brief: [broken-heights](briefs/broken-heights.md)
 Measured 2026-12-06 on the full history: about 1 ride in 10 has heights that cannot be right,
 mostly 2016-2017 (53 of 141 rides in 2017 have a median under 800 m on roads that read ~1,230 m
@@ -32,4 +32,3 @@ page says to pick a recent ride); as candidates a steady drift can match a stead
 Idea: in `encode()` (build_map.py), drop `al` for a ride whose heights disagree with the other
 rides of its route (`loops.routes` medoid) by more than some RMS at matching points, or whose
 climb per km is implausible. Measure how many good rides a rule would also drop before choosing.
-
