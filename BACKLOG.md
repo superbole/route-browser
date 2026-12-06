@@ -23,7 +23,7 @@ questions: chaining OSM ways across junctions into long enough runs, and whether
 you have ridden: does the DEM profile match the ride's to within ~2 m?
 
 ## B8. Roads alike got 3x slower in #12
-`Opus` · effort `high` · `HITL/Auto` · added `2026-12-06` · queued
+`Opus` · effort `high` · `HITL/Auto` · added `2026-12-06` · issue `#13` · queued
 Brief: [alike-speed](briefs/alike-speed.md)
 Measured after #12 merged, on the full history in Node: a 1.5 km search went from ~6 s (#9) to
 ~20 s at the default sliders and ~130 s with length ±30%. A profile puts most of it in the new
