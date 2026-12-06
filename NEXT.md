@@ -2,7 +2,14 @@
 
 ## Queue
 
-Empty. The backlog has no open item.
+1. **Drop rides with broken heights from Roads alike (B7)** — Sonnet · medium · AFK/Auto · blocked by W1
+   Brief: [briefs/broken-heights.md](briefs/broken-heights.md)
+   About 1 ride in 10 has heights that make the new profile search unreliable; pick a rule and measure it.
+
+## Watching
+
+**W1. PR #9 merged: put this checkout back on main** — `Sonnet` · effort `medium` · `HITL/Auto` · added `2026-12-06` · check after `PR #9 merged`
+   The nightly refresh builds from whatever branch is checked out here (now feat/alike-roads). Once merged: switch to main, pull, run the self-test, delete the branch.
 
 ---
 Route browser: your Garmin rides on one local page (repeat routes, repeat places, A to B, route builder).

@@ -931,7 +931,7 @@ assert(stretches(M, X, 70, 25, 1200).length === 0, 'the shortest-stretch slider 
 console.log('stretch finder OK: 4 assertions');
 """ % (json.dumps(rts[0]), json.dumps(encode(next(r for r in recs if r["activityId"] == rts[0]["med"]))))
     try:
-        res = subprocess.run(["node", "-"], input=js, text=True, capture_output=True)
+        res = subprocess.run(["node", "-"], input=js, encoding="utf-8", capture_output=True)  # utf-8: cp1252 hung on a non-ASCII test message
     except FileNotFoundError:
         sys.exit("self-test needs node on PATH (the matcher is the page's own JavaScript)")
     print(res.stdout.strip())  # both: a failure after some tests passed is on stderr

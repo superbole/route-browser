@@ -23,7 +23,8 @@ questions: chaining OSM ways across junctions into long enough runs, and whether
 you have ridden: does the DEM profile match the ride's to within ~2 m?
 
 ## B7. Rides with broken heights pollute Roads alike
-`Sonnet` · effort `medium` · `AFK/Auto` · added `2026-12-06`
+`Sonnet` · effort `medium` · `AFK/Auto` · added `2026-12-06` · queued
+Brief: [broken-heights](briefs/broken-heights.md)
 Measured 2026-12-06 on the full history: about 1 ride in 10 has heights that cannot be right,
 mostly 2016-2017 (53 of 141 rides in 2017 have a median under 800 m on roads that read ~1,230 m
 on recent rides, drifting ~100 m per 1.5 km). As a reference they make the list random (the

@@ -8,7 +8,8 @@ Newest first. What shipped and when; why it is like this is in [docs/decisions.m
   was found on and how many stopped there. Click one for it on the map and its profile against yours. Asked for
   to find another dip-sprint venue (downhill run-in, flat sprint, rise to slow a fixed gear).
 - The page now carries each ride's heights (24.2 MB, was 22.3).
-- The self-test prints stderr as well as stdout, so a failure after earlier tests passed is shown.
+- The self-test prints stderr as well as stdout, so a failure after earlier tests passed is shown, and pipes its
+  JavaScript to node as UTF-8 (in the Windows code page a non-ASCII character hung it instead of failing).
 - Checked on the real history: a 1.5 km search takes ~2-4 s; the home road's 48 rides group as one place.
   About 1 ride in 10 (mostly 2016-2017) has broken heights (B7).
 
