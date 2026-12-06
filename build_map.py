@@ -49,6 +49,13 @@ def encode(r):
     for k in ("hr", "pw"):
         if any(v is not None for v in tr[k]):
             out["s" + k] = tr[k]
+    alt = tr.get("alt") or []
+    if any(v is not None for v in alt):  # whole metres, gaps held at the last height: +9% page; the page smooths over 125 m
+        last, el = next(v for v in alt if v is not None), []
+        for v in alt:
+            last = last if v is None else v
+            el.append(round(last))
+        out["al"] = delta(el)
     return out
 
 
@@ -56,6 +63,7 @@ MATCHER_JS = r"""
 function decode(r) {  // undo the delta coding from build_map.encode
   const cum = (xs, s) => { let a = 0; return xs.map(x => (a += x) * s); };
   r.lat = cum(r.la, 1e-5); r.lon = cum(r.lo, 1e-5); r.tt = cum(r.t, 1); r.dd = cum(r.d, 1);
+  if (r.al) r.ele = cum(r.al, 1);
   return r;
 }
 function dist(la1, lo1, la2, lo2) {  // metres, equirectangular: fine at these scales
@@ -204,6 +212,63 @@ function ways(G, S, T, n) {  // the fastest way, then up to n-1 others: re-run w
   }
   return out;
 }
+// roads like this one: a stretch's height profile (every 25 m, smoothed over 125 m, its own mean taken off so only the shape
+// counts) slid along every ride, both ways round, scored by the root-mean-square height difference in metres.
+// ponytail: same length only, no stretching; try a few scale factors if a slightly longer or shorter venue should match too
+const STEP = 25;
+function profile(r) {  // smoothed height every STEP m of distance, and the track point nearest each sample; cached on the ride
+  if (r.pf !== undefined) return r.pf;
+  const N = r.dd.length;
+  if (!r.ele || N < 2) return r.pf = null;
+  const n = Math.floor(r.dd[N - 1] / STEP) + 1, raw = new Float64Array(n), ix = new Int32Array(n), a = new Float64Array(n);
+  for (let s = 0, k = 0; s < n; s++) {
+    const m = s * STEP; while (k < N - 2 && r.dd[k + 1] <= m) k++;
+    const span = r.dd[k + 1] - r.dd[k], f = span > 0 ? Math.min(1, Math.max(0, (m - r.dd[k]) / span)) : 0;
+    raw[s] = r.ele[k] + (r.ele[k + 1] - r.ele[k]) * f; ix[s] = f < .5 ? k : k + 1;
+  }
+  for (let s = 0; s < n; s++) { let t = 0, c = 0;
+    for (let q = Math.max(0, s - 2); q <= Math.min(n - 1, s + 2); q++) { t += raw[q]; c++; } a[s] = t / c; }
+  return r.pf = {a, ix};
+}
+function alike(rides, ref, i, j, top = 25) {  // places shaped like ref's i..j, best first; each ride offers its 3 best windows a way
+  const R = profile(ref), s0 = Math.round(ref.dd[i] / STEP), W = Math.round((ref.dd[j] - ref.dd[i]) / STEP) + 1;
+  if (!R || W < 4 || s0 + W > R.a.length) return null;
+  const fw = Array.from(R.a.subarray(s0, s0 + W)), mu = fw.reduce((x, y) => x + y) / W;
+  for (let t = 0; t < W; t++) fw[t] -= mu;
+  const Q2 = fw.reduce((x, y) => x + y * y, 0), hits = [];
+  for (const r of rides) {
+    const P = profile(r); if (!P || P.a.length < W) continue;
+    const a = P.a, n = a.length - W + 1, S = new Float64Array(a.length + 1), S2 = new Float64Array(a.length + 1);
+    for (let k = 0; k < a.length; k++) { S[k + 1] = S[k] + a[k]; S2[k + 1] = S2[k] + a[k] * a[k]; }
+    for (const rev of [false, true]) {  // rev: this ride went the other way, so read the shape backwards
+      const e = new Float64Array(n);
+      for (let s = 0; s < n; s++) {
+        let dot = 0; for (let t = 0; t < W; t++) dot += a[s + t] * fw[rev ? W - 1 - t : t];
+        const m = (S[s + W] - S[s]) / W;  // sum((a - m - q)^2) = sum(a^2) - W m^2 - 2 sum(a q) + sum(q^2), as sum(q) = 0
+        e[s] = Math.sqrt(Math.max(0, S2[s + W] - S2[s] - W * m * m - 2 * dot + Q2) / W);
+      }
+      for (let b = 0; b < 3; b++) {
+        let best = -1; for (let s = 0; s < n; s++) if (e[s] < Infinity && (best < 0 || e[s] < e[best])) best = s;
+        if (best < 0) break;
+        const p = P.ix[best], q = P.ix[best + W - 1];
+        hits.push({r, s: best, W, e: e[best], rev, k1: rev ? q : p, k2: rev ? p : q});  // k1 = where the shape starts
+        for (let s = Math.max(0, best - W + 1); s < Math.min(n, best + W); s++) e[s] = Infinity;
+      }
+    }
+  }
+  hits.sort((x, y) => x.e - y.e);
+  const out = [], tol = Math.max(150, W * STEP / 10);  // one row per place: same start and end, whichever way it was ridden
+  for (const h of hits) {
+    const r = h.r, st = segStats(r, Math.min(h.k1, h.k2), Math.max(h.k1, h.k2)), stop = st.el - st.mov > 0;
+    const g = out.find(g => dist(g.a[0], g.a[1], r.lat[h.k1], r.lon[h.k1]) < tol && dist(g.b[0], g.b[1], r.lat[h.k2], r.lon[h.k2]) < tol);
+    if (g) { if (!g.ids.has(r.id)) { g.ids.add(r.id); g.stops += stop; g.fwd = g.fwd || !h.rev; } }
+    else if (out.length < top) out.push({...h, a: [r.lat[h.k1], r.lon[h.k1]], b: [r.lat[h.k2], r.lon[h.k2]],
+                                         ids: new Set([r.id]), stops: +stop, fwd: !h.rev, ref: fw});
+  }
+  return out;
+}
+const shapeOf = g => { const x = Array.from(profile(g.r).a.subarray(g.s, g.s + g.W)); if (g.rev) x.reverse();
+  const mu = x.reduce((p, q) => p + q) / x.length; return x.map(v => v - mu); };  // a place's heights, the way the shape runs
 """
 
 PAGE = """<!doctype html>
@@ -281,6 +346,8 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
   </div>
   <div class="row">Radius <input type="range" id="rad" min="30" max="500" step="10" value="100"> <span id="radv">100 m</span></div>
   <div id="summary" class="mute"></div>
+  <div id="likebox" class="row" style="display:none"><button id="like" title="Its hills and flats over the same length, anywhere you have ridden, either way round">Find roads shaped like this stretch</button></div>
+  <div id="likeres"></div>
   <table id="res"></table></div>
   <div id="buildbox"><div class="mute">Click the map to drop point 1, then 2, 3 and so on; each snaps to the nearest road you have
     ridden, and you can drag it. Each leg takes the fastest way along roads you have ridden, joining pieces of different rides, timed
@@ -556,7 +623,7 @@ function pickSpot(c) {
 }
 
 // A-to-B
-let A = null, B = null, active = null, sel = null, segLine = null, results = [], shown = [], sortKey = 's', sortDir = -1;
+let A = null, B = null, active = null, sel = null, selX = null, segLine = null, results = [], shown = [], sortKey = 's', sortDir = -1;
 $('zoom').onclick = () => { if (shown.length) map.fitBounds(L.featureGroup(shown.map(r => r.line)).getBounds()); };
 const mk = (lbl, col) => L.marker([0, 0], {draggable: true, icon: L.divIcon({className: '', iconSize: [24, 24], iconAnchor: [12, 12],
   html: `<div style="width:24px;height:24px;border-radius:50%;background:${col};color:#fff;font-weight:700;text-align:center;line-height:24px;border:2px solid #fff">${lbl}</div>`})});
@@ -585,6 +652,43 @@ $('rad').onchange = update;
 $('either').onchange = update;
 ['from', 'to', 'home'].forEach(id => $(id).onchange = refilter);
 $('types').onchange = refilter;
+// roads shaped like the picked ride's A-to-B stretch (alike() above): the same hills and flats over the same length
+let likes = null;
+const likeLayer = L.featureGroup().addTo(map);
+function clearLikes() { likes = null; likeLayer.clearLayers(); $('likeres').innerHTML = ''; }
+$('like').onclick = () => {
+  const x = selX; $('likeres').innerHTML = '<p class="mute">Searching every shown ride…</p>';
+  setTimeout(() => { likes = alike(visible(), x.r, x.i, x.j); renderLikes(x); }, 30);  // let the message paint first
+};
+function renderLikes(x) {
+  if (!likes) { $('likeres').innerHTML = '<p class="mute">This ride recorded no heights, or the stretch is under 100 m: pick another ride.</p>'; return; }
+  const rf = likes[0]?.ref || [], relief = Math.round(Math.max(...rf) - Math.min(...rf));
+  $('likeres').innerHTML = `<p class="mute">Places ${km(x.m)} km long with the closest shape first, from the rides the filters show.
+    Your stretch is ${relief} m from lowest to highest. Fit: the average height difference in metres once lined up, so a fit
+    well under that is the same shape (your own stretch is near 0). Rides: how many rides it was found on; Stopped: how many of those
+    stopped on it. ↩: you have only ridden it the other way. Some older devices recorded heights badly: if the list looks
+    random, pick a recent ride.</p><div id="likeplot"></div>` +
+    '<table><tr><th>#</th><th>Fit</th><th>From home</th><th>Rides</th><th>Stopped</th><th>Best ride</th></tr>' +
+    likes.map((g, k) => `<tr class="res" data-k="${k}"><td>${k + 1}</td><td>${g.e.toFixed(1)}</td>` +
+      `<td>${HOME ? km(dist(HOME[0], HOME[1], g.a[0], g.a[1])) + ' km' : ''}</td><td>${g.ids.size}</td><td>${g.stops}</td>` +
+      `<td class="n" title="${g.r.n}">${g.fwd ? '' : '↩ '}${g.r.s.slice(0, 10)} ${g.r.n}</td></tr>`).join('') + '</table>';
+  $('likeres').querySelectorAll('tr.res').forEach(tr => tr.onclick = () => {
+    $('likeres').querySelectorAll('tr.res').forEach(o => o.classList.toggle('sel', o === tr)); showLike(likes[+tr.dataset.k]); });
+}
+function showLike(g) {
+  likeLayer.clearLayers();
+  const ll = []; for (let k = Math.min(g.k1, g.k2); k <= Math.max(g.k1, g.k2); k++) ll.push([g.r.lat[k], g.r.lon[k]]);
+  likeLayer.addLayer(L.polyline(ll, {color: HOT, weight: 8, opacity: 1}));
+  likeLayer.addLayer(L.circleMarker(g.a, {radius: 7, color: '#fff', weight: 2, fillColor: '#2b8a3e', fillOpacity: 1})
+    .bindTooltip('Start here: the shape runs from this end'));
+  map.fitBounds(likeLayer.getBounds(), {maxZoom: 16});
+  const y = shapeOf(g), all = [...y, ...g.ref], lo = Math.min(...all), hi = Math.max(...all), w = 300, h = 90;
+  const line = (v, c) => `<polyline fill="none" stroke="${c}" stroke-width="2" points="${v.map((z, t) =>
+    `${(t / (v.length - 1) * w).toFixed(1)},${(h - 4 - (z - lo) / (hi - lo || 1) * (h - 8)).toFixed(1)}`).join(' ')}"/>`;
+  $('likeplot').innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;margin-top:6px" role="img" aria-label="Height profiles">` +
+    line(g.ref, '#868e96') + line(y, HOT) + `</svg><div class="mute">Grey: your stretch. Orange: this place, from the green dot.
+    ${Math.round(hi - lo)} m from lowest to highest.</div>`;
+}
 function refilter() { update(); renderRoutes(); renderSpots(); if (pts.length) calcAll(); else G = null; }  // the builder's roads come from the filtered rides
 
 // route builder: click points in order; each leg is routed over the road graph of the shown rides (graph() above)
@@ -678,7 +782,8 @@ function render() {
 function select(x) {
   if (sel) sel.line.setStyle(FAINT);
   if (segLine) { segLine.remove(); segLine = null; }
-  sel = x ? x.r : null;
+  sel = x ? x.r : null; selX = x;
+  clearLikes(); $('likebox').style.display = x ? '' : 'none';
   if (x) {
     sel.line.setStyle({color: '#1c7ed6', weight: 4, opacity: 0.9}).bringToFront();
     const ll = []; for (let k = x.i; k <= x.j; k++) ll.push([sel.lat[k], sel.lon[k]]);
@@ -717,12 +822,12 @@ def build():
 
 def self_test():
     """Synthetic tracks along a meridian: A at 0.000 lat, B at 0.010 (about 1.1 km apart)."""
-    def ride(rid, lats, lon=0.0, step=10):
+    def ride(rid, lats, lon=0.0, step=10, alt=None):
         n = len(lats)
         return encode({"activityId": rid, "activityName": rid, "startTimeLocal": "2026-01-01 08:00:00",
                        "type": "cycling", "distance": None, "movingDuration": n * step, "duration": None,
                        "track": {"lat": lats, "lon": lon if isinstance(lon, list) else [lon] * n, "t": [k * step for k in range(n)],
-                                 "d": [None] * n, "alt": [None] * n, "hr": [140] * n, "pw": [200] * n}})
+                                 "d": [None] * n, "alt": alt or [None] * n, "hr": [140] * n, "pw": [200] * n}})
     up = [k / 1000 for k in range(-3, 14)]           # passes A then B
     fixture = [ride("ab", up), ride("ba", up[::-1]), ride("miss", up, lon=0.01),  # 'miss' runs ~1.1 km east
                ride("loop", up + up[::-1] + up)]                                  # A, B, A, B: shortest A->B wins
@@ -736,6 +841,16 @@ def self_test():
              ride("slow", [0.0] * 11 + k11[1:], k11 + [0.01] * 10, 14),
              ride("far", [-k / 1000 for k in range(11)] + [-0.01] * 20 + [-0.01 + k / 1000 for k in range(1, 21)] + [0.01] * 10,
                   [0.0] * 11 + [k / 1000 for k in range(1, 21)] + [0.02] * 20 + [0.02 - k / 1000 for k in range(1, 11)])]
+    # roads alike: a dip sprint (20 m down, flat, 5 m up) on 'ref', the same shape 300 m higher on 'same', on 'back' ridden
+    # the other way (it heads south, so the dip begins at its far end, lat 0.004), a steady climb on 'hill', and 'flat0' with no heights
+    dip = lambda x: -20 * x / .4 if x < .4 else -20 if x < .8 else -20 + 5 * (x - .8) / .2  # noqa: E731
+    shape = [dip(k / 60) for k in range(61)]
+    line = lambda k0, n: [(k0 + k) * 0.0002 for k in range(n)]  # noqa: E731
+    alike_rides = [ride("ref", line(0, 100), 0.2, 4, [1000.0] * 20 + [1000 + v for v in shape] + [1005.0] * 19),
+                   ride("same", line(0, 150), 0.25, 4, [1300.0] * 40 + [1300 + v for v in shape] + [1305.0] * 49),
+                   ride("back", line(0, 100)[::-1], 0.3, 4, ([1000.0] * 20 + [1000 + v for v in shape] + [1005.0] * 19)[::-1]),
+                   ride("hill", line(0, 100), 0.35, 4, [1000.0 + k for k in range(100)]),
+                   ride("flat0", line(0, 100), 0.4, 4)]
     js = MATCHER_JS + """
 const R = %s.map(decode), A = [0, 0], B = [0.01, 0], by = id => R.find(r => r.id === id);
 const assert = (c, m) => { if (!c) { console.error('FAIL: ' + m); process.exit(1); } };
@@ -765,7 +880,16 @@ const UP = snap(G, [0.001, 0.02978], 300);
 assert(ways(G, UP, snap(G, [0.005, 0.03022], 300), 3).length === 0, 'no U-turn onto the other carriageway');
 assert(ways(G, UP, snap(G, [0.005, 0.02978], 300), 3)[0].mov === 40, 'but on along the same one');
 console.log('route builder OK: 7 assertions');
-""" % (json.dumps(fixture), json.dumps(roads))
+const LK = %s.map(decode), lk = id => LK.find(r => r.id === id);
+const res = alike(LK, lk('ref'), 20, 80), at = id => res.findIndex(g => g.r.id === id);
+assert(res[0].r.id === 'ref' && res[0].e < .3, 'the marked stretch finds itself first ' + JSON.stringify(res.map(g => [g.r.id, g.e])));
+assert(at('same') > 0 && res[at('same')].e < 1 && res[at('same')].fwd, 'the same shape elsewhere, 300 m higher, is close');
+assert(at('back') > 0 && res[at('back')].e < 1 && !res[at('back')].fwd, 'and ridden the other way it is found, marked as the other way');
+assert(Math.abs(res[at('back')].a[0] - 0.004) < .001, 'its start is the end the shape runs from, not where the ride began ' + res[at('back')].a);
+assert(res.filter(g => g.r.id === 'hill').every(g => g.e > 3), 'a steady climb is a poor fit');
+assert(alike(LK, lk('flat0'), 20, 80) === null, 'a ride with no heights cannot be a reference');
+console.log('roads alike OK: 6 assertions');
+""" % (json.dumps(fixture), json.dumps(roads), json.dumps(alike_rides))
     # the route library: two rides of one road with a stop at the same place both times, plus another road
     def rec(rid, lon, stop_at=None):
         lat, t, now = [k * 0.0002 for k in range(500)], [], 0  # 11 km north at 20 km/h
@@ -810,7 +934,8 @@ console.log('stretch finder OK: 4 assertions');
         res = subprocess.run(["node", "-"], input=js, text=True, capture_output=True)
     except FileNotFoundError:
         sys.exit("self-test needs node on PATH (the matcher is the page's own JavaScript)")
-    print(res.stdout.strip() or res.stderr.strip())
+    print(res.stdout.strip())  # both: a failure after some tests passed is on stderr
+    print(res.stderr.strip())
     sys.exit(res.returncode)
 
 

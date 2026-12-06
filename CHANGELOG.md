@@ -2,6 +2,16 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-06 — Roads shaped like this one
+- A to B: pick a ride, then "Find roads shaped like this stretch" lists places on your other rides with the same
+  height profile over the same length, either way round, closest first, with distance from home, how many rides it
+  was found on and how many stopped there. Click one for it on the map and its profile against yours. Asked for
+  to find another dip-sprint venue (downhill run-in, flat sprint, rise to slow a fixed gear).
+- The page now carries each ride's heights (24.2 MB, was 22.3).
+- The self-test prints stderr as well as stdout, so a failure after earlier tests passed is shown.
+- Checked on the real history: a 1.5 km search takes ~2-4 s; the home road's 48 rides group as one place.
+  About 1 ride in 10 (mostly 2016-2017) has broken heights (B7).
+
 ### 2026-12-03 — CI runs the self-test on every PR
 - **B4 closed.** #8: `.github/workflows/selftest.yml` runs `python build_map.py --self-test` on every pull
   request and every push to `main` (ubuntu-latest, Python 3.12, Node 22 for the matcher). Its first run on the
