@@ -2,7 +2,14 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
-### 2026-12-06 — Roads shaped like this one
+### 2026-12-06 — #9 merged; tolerances follow-up opened as #12
+- #9 merged (entry below). Two later commits on its branch (leave out the marked road; steepness, length and bend
+  tolerances) were not in it: moved to `feat/alike-tolerances` off `main` as PR #12, self-test passing (13 roads-alike
+  assertions). Not yet tried in a browser on the real history.
+- W1 closed: this checkout is back on `main` (self-test passes), `feat/alike-roads` deleted here and on origin.
+  B7 now waits on #12 (W2), since both change the roads-alike self-test.
+
+### 2026-12-06 — Roads shaped like this one (#9)
 - A to B: pick a ride, then "Find roads shaped like this stretch" lists places on your other rides with the same
   height profile over the same length, either way round, closest first, with distance from home, how many rides it
   was found on and how many stopped there. Click one for it on the map and its profile against yours. Asked for
