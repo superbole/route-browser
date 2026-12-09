@@ -2,6 +2,12 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-09 — #15 opened: Roads alike fast again (B8)
+- PR #15 (`alike-speed`): default-slider search 2.0 s → 1.1 s (#9's speed), ±30% 13.1 s → 7.3 s, same rows;
+  Sheldon tried a search in the rebuilt page and it is fast. Its own entry lands with the merge; W5 books it.
+- The brief's ~20 s / ~130 s were ~10x too high (timed through `eval`); decisions row and MISTAKES entry on the branch.
+- Until #15 merges, the nightly rebuild from `main` puts the slower matcher back in the page.
+
 ### 2026-12-09 — #14 merged, and the Garmin fetch recovered
 - #14 merged (A to B ways, entry below). W3 closed: `main` pulled, self-test passes (11 matcher assertions),
   page rebuilt, branch gone here and on origin.
