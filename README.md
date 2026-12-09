@@ -122,6 +122,13 @@ The list shows every ride that came within the radius of A and later of B (tick 
 include B-then-A, marked ↩). Click a column to sort, click a row to highlight the ride and its A-to-B
 stretch in orange. A search also narrows the map to the rides it found; Clear brings them all back.
 
+**Two ways compared.** After A and B, the next clicks drop C and D (or press Move C / Move D): put C on one way
+of getting there and D on the other. Each ride is then labelled by which it passed between A and B: C, D, C and D,
+or Other (neither, so ways you have not marked show up too); rides from B to A are kept apart, marked ↩. A table
+above the rides gives each way's ride count and middle (median) moving time, how much slower it is than the
+fastest way, its best time, and middle elapsed time, km, km/h, W and bpm. C and D share A and B's radius. With
+only a few rides a way, wind and effort move the times more than the road does: compare Rides and W too.
+
 **Roads shaped like this one.** With a ride picked, Find roads shaped like this stretch looks through every ride
 the filters show for places with the same hills and flats over the same length, either way round: a dip that
 gives free speed, a flat to sprint on and a rise to slow down on, say. The list is closest first; click a heading

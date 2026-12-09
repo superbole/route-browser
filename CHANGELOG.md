@@ -2,6 +2,13 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-09 — A to B: compare two ways between A and B
+- Optional C and D points: each A-to-B ride is labelled by which it passed on its A-to-B stretch (C, D, C and D,
+  Other; B-to-A rides apart, marked ↩), with a Way column in the ride table and a table per way above it: rides,
+  median moving time, slower than the fastest way by, best, median elapsed, km, km/h, W, bpm.
+- Self-test: 11 matcher assertions, was 7. Tried in the browser on the full history (a spot opened in A to B,
+  C on the road and then off it).
+
 ### 2026-12-06 — #12 merged: Roads alike tolerances, and it is slower
 - #12 merged (slope, length and bend tolerances, Differs column, one row per road; details in the entry below).
   W2 closed: `main` pulled here, self-test passes (13 roads-alike assertions), page rebuilt, branch deleted.
