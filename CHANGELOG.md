@@ -2,6 +2,12 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-09 — #14 opened: compare two ways between A and B
+- PR #14 (`feat/ab-ways`): optional C and D points in A to B, rides split by which they passed, with a per-way
+  table of medians. Self-test and a browser check on the full history pass; its own entry lands with the merge.
+  W3 books it once merged.
+- The 2026-12-08 nightly fetch failed with a 504 from Garmin's token endpoint; W4 checks it recovered.
+
 ### 2026-12-06 — #12 merged: Roads alike tolerances, and it is slower
 - #12 merged (slope, length and bend tolerances, Differs column, one row per road; details in the entry below).
   W2 closed: `main` pulled here, self-test passes (13 roads-alike assertions), page rebuilt, branch deleted.
