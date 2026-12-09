@@ -2,6 +2,12 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-09 — #14 merged, and the Garmin fetch recovered
+- #14 merged (A to B ways, entry below). W3 closed: `main` pulled, self-test passes (11 matcher assertions),
+  page rebuilt, branch gone here and on origin.
+- W4 closed early: a refresh run by hand at 12:27 fetched 2 new rides and wrote `ok: true`, so the
+  2026-12-08 504 was a one-off on Garmin's side.
+
 ### 2026-12-09 — A to B: compare two ways between A and B
 - Optional C and D points: each A-to-B ride is labelled by which it passed on its A-to-B stretch (C, D, C and D,
   Other; B-to-A rides apart, marked ↩), with a Way column in the ride table and a table per way above it: rides,
