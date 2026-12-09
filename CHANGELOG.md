@@ -2,6 +2,12 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-09 — Rides with broken heights leave Roads alike (B7)
+- `encode()` leaves out `al` when a ride's heights go up and down more than 80 m per km (125-m steps): 43 of 2,776 rides
+  (2016: 7, 2017: 33, 2018: 1, 2021: 1, 2023: 1), so only 1 ride from 2023 on. Real rides sit under 40 m/km at p95.
+- Profile maths and height encoding unchanged. README line "Pick a recent ride" kept: 2017 still has 33 of 141 dropped but
+  lower-grade bad heights may remain. Self-test asserts a drifting ride loses heights and a steady climb keeps them.
+
 ### 2026-12-09 — #15 opened: Roads alike fast again (B8)
 - PR #15 (`alike-speed`): default-slider search 2.0 s → 1.1 s (#9's speed), ±30% 13.1 s → 7.3 s, same rows;
   Sheldon tried a search in the rebuilt page and it is fast. Its own entry lands with the merge; W5 books it.
