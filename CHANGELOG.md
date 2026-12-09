@@ -2,6 +2,20 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-09 — Roads alike fast again (B8)
+- The one-row-per-road grouping skips the distance scan for a point outside a box around the marked stretch or a
+  listed place, and works out stops only for a hit it keeps. `fit2` allocates nothing per window.
+- Same 1.5 km search on the full history (3,096 rides), `alike()` loaded as a plain module in Node; rows identical
+  before and after at every setting, self-test unchanged (13 roads-alike assertions):
+
+  | code | no tolerances | default sliders | + length ±30% | first search (profiles) |
+  |---|---|---|---|---|
+  | #9 (`b0b1158`) | 1.1 s | n/a | n/a | +0.3 s |
+  | #12 (`03045f1`) | 2.9 s | 2.0 s | 13.1 s | +0.8 s |
+  | this | 1.6 s | 1.1 s | 7.3 s | +0.7 s |
+- The 2026-12-06 numbers (~20 s, ~130 s) were about 10x too high: that script ran the matcher through `eval`,
+  which slows every variable lookup. The page does not. Method recorded in docs/decisions.md.
+
 ### 2026-12-09 — #14 merged, and the Garmin fetch recovered
 - #14 merged (A to B ways, entry below). W3 closed: `main` pulled, self-test passes (11 matcher assertions),
   page rebuilt, branch gone here and on origin.

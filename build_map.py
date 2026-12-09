@@ -254,14 +254,19 @@ function profile(r) {  // smoothed height every STEP m of distance, the track po
   return r.pf = {a, ix, T};
 }
 const bends = (P, s, W) => (P.T[s + W - 2] - P.T[s]) / ((W - 1) * STEP / 1000);  // degrees of turning per km over samples s..s+W-1
+// fit2 runs once per window (millions a search), so it allocates nothing: (a, b) come back in FX, FY, the value as its result
+let FX = 0, FY = 0;
+const cl = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 function fit2(dA, dB, AA, AB, BB, a0, a1, b0, b1) {  // the (a, b) in the box minimising |c - aA - bB|^2, and its -2c.(aA+bB) + |aA+bB|^2
-  const f = (a, b) => [a, b, a * (a * AA - 2 * dA) + b * (b * BB - 2 * dB) + 2 * a * b * AB];
-  const cl = (v, lo, hi) => Math.min(hi, Math.max(lo, v)), det = AA * BB - AB * AB, c = [];
+  const f = (a, b) => a * (a * AA - 2 * dA) + b * (b * BB - 2 * dB) + 2 * a * b * AB, det = AA * BB - AB * AB;
+  if (a0 === a1 && b0 === b1) { FX = a0; FY = b0; return f(a0, b0); }  // no tolerances: nothing to fit
   if (det > 1e-9) { const a = (dA * BB - dB * AB) / det, b = (dB * AA - dA * AB) / det;
-    if (a >= a0 && a <= a1 && b >= b0 && b <= b1) return f(a, b); }
-  for (const a of [a0, a1]) c.push(f(a, cl((dB - a * AB) / (BB || 1e-9), b0, b1)));  // else the best lies on an edge of the box
-  for (const b of [b0, b1]) c.push(f(cl((dA - b * AB) / (AA || 1e-9), a0, a1), b));
-  return c.reduce((x, y) => y[2] < x[2] ? y : x);
+    if (a >= a0 && a <= a1 && b >= b0 && b <= b1) { FX = a; FY = b; return f(a, b); } }
+  let v = Infinity;  // else the best lies on an edge of the box; the first of equals wins, as before
+  const at = (a, b) => { const w = f(a, b); if (w < v) { v = w; FX = a; FY = b; } };
+  at(a0, cl((dB - a0 * AB) / (BB || 1e-9), b0, b1)); at(a1, cl((dB - a1 * AB) / (BB || 1e-9), b0, b1));
+  at(cl((dA - b0 * AB) / (AA || 1e-9), a0, a1), b0); at(cl((dA - b1 * AB) / (AA || 1e-9), a0, a1), b1);
+  return v;
 }
 function alike(rides, ref, i, j, top = 25, tol = {}) {  // places shaped like ref's i..j, best first; each ride offers its 3 best windows a way and length
   const R = profile(ref), s0 = Math.round(ref.dd[i] / STEP), W0 = Math.round((ref.dd[j] - ref.dd[i]) / STEP) + 1;
@@ -294,7 +299,7 @@ function alike(rides, ref, i, j, top = 25, tol = {}) {  // places shaped like re
           let dA = 0, dB = 0;
           for (let t = 0; t < W; t++) { const u = rev ? W - 1 - t : t; dA += a[s + t] * A[u]; dB += a[s + t] * B[u]; }
           const m = (S[s + W] - S[s]) / W;  // sum((a - m - aA - bB)^2) = sum(a^2) - W m^2 + fit2's part, as A and B sum to 0
-          const [x, y, v] = fit2(dA, dB, AA, AB, BB, 1 - ts, 1 + ts, 1 - te, 1 + te), nn = x * x * AA + 2 * x * y * AB + y * y * BB;
+          const v = fit2(dA, dB, AA, AB, BB, 1 - ts, 1 + ts, 1 - te, 1 + te), x = FX, y = FY, nn = x * x * AA + 2 * x * y * AB + y * y * BB;
           // the miss in metres at your stretch's size: a shrunk or flattened shape has smaller heights, so it would miss by
           // less and win just for being small
           e[s] = Math.sqrt(Math.max(0, S2[s + W] - S2[s] - W * m * m + v) / W * (Q0 / W0) / Math.max(nn / W, 1e-9));
@@ -316,16 +321,22 @@ function alike(rides, ref, i, j, top = 25, tol = {}) {  // places shaped like re
   // other way), and one whose either end lies on the marked stretch is the marked road itself or a piece of it
   const out = [], near = Math.max(150, W0 * STEP / 10);
   const along = (r, p, q) => { const o = []; for (let k = Math.min(p, q); k <= Math.max(p, q); k++) o.push([r.lat[k], r.lon[k]]); return o; };
-  const on = (pts, la, lo) => pts.some(p => dist(la, lo, p[0], p[1]) < near), refPts = along(ref, i, j);
+  const box = pts => {  // pts' bounding box padded by near, so a point outside it is near none of them without a dist each
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (const p of pts) { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); }
+    const y = near * 1.001 / 110540, x = near * 1.001 / 111320 / Math.cos(Math.min(89, Math.max(Math.abs(a - y), Math.abs(b + y))) * Math.PI / 180);
+    return [a - y, b + y, c - x, d + x]; };
+  const on = (pts, bx, la, lo) => la >= bx[0] && la <= bx[1] && lo >= bx[2] && lo <= bx[3] && pts.some(p => dist(la, lo, p[0], p[1]) < near);
+  const refPts = along(ref, i, j), refBx = box(refPts);
   out.ref = fw; out.bend = rb;
   for (const h of hits) {
     const r = h.r, mid = Math.round((h.k1 + h.k2) / 2);
-    if (on(refPts, r.lat[h.k1], r.lon[h.k1]) || on(refPts, r.lat[h.k2], r.lon[h.k2])) continue;
-    const st = segStats(r, Math.min(h.k1, h.k2), Math.max(h.k1, h.k2)), stop = st.el - st.mov > 0;
-    const g = out.find(g => on(g.pts, r.lat[mid], r.lon[mid]));
-    if (g) { if (!g.ids.has(r.id)) { g.ids.add(r.id); g.stops += stop; g.fwd = g.fwd || !h.rev; } }
-    else if (out.length < top) out.push({...h, a: [r.lat[h.k1], r.lon[h.k1]], pts: along(r, h.k1, h.k2),
-                                         ids: new Set([r.id]), stops: +stop, fwd: !h.rev});
+    if (on(refPts, refBx, r.lat[h.k1], r.lon[h.k1]) || on(refPts, refBx, r.lat[h.k2], r.lon[h.k2])) continue;
+    const stop = () => { const st = segStats(r, Math.min(h.k1, h.k2), Math.max(h.k1, h.k2)); return st.el - st.mov > 0; };  // only for a hit kept
+    const g = out.find(g => on(g.pts, g.bx, r.lat[mid], r.lon[mid]));
+    if (g) { if (!g.ids.has(r.id)) { g.ids.add(r.id); g.stops += stop(); g.fwd = g.fwd || !h.rev; } }
+    else if (out.length < top) { const pts = along(r, h.k1, h.k2);
+      out.push({...h, a: [r.lat[h.k1], r.lon[h.k1]], pts, bx: box(pts), ids: new Set([r.id]), stops: +stop(), fwd: !h.rev}); }
   }
   return out;
 }
