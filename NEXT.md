@@ -2,12 +2,14 @@
 
 ## Queue
 
-1. **Make Roads alike fast again (B8)** — Opus · high · HITL/Auto
-   Brief: [briefs/alike-speed.md](briefs/alike-speed.md)
-   #12 made a search ~3x slower (~20 s, ~130 s with length ±30%); most of it is the grouping loop. Ahead of B7 because of the aim line.
-2. **Drop rides with broken heights from Roads alike (B7)** — Sonnet · medium · AFK/Auto
+1. **Drop rides with broken heights from Roads alike (B7)** — Sonnet · medium · AFK/Auto
    Brief: [briefs/broken-heights.md](briefs/broken-heights.md)
    About 1 ride in 10 has heights that make the new profile search unreliable; pick a rule and measure it.
+
+## Watching
+
+**W5. Book #15 (Roads alike fast again, B8) once merged** — `Sonnet` · effort `medium` · `HITL/Auto` · added `2026-12-09` · check after `#15 merged`
+   Pull `main`, run `python build_map.py --self-test` (13 roads-alike assertions), rebuild the page, delete `alike-speed` here and on origin, mark B8 `closed` in BACKLOG.md, delete briefs/alike-speed.md, changelog line.
 
 ---
 Route browser: your Garmin rides on one local page (repeat routes, repeat places, A to B, route builder).
