@@ -94,6 +94,22 @@ function matchAB(r, A, B, rad, either) {
   const b = matchDir(r, B, A, rad);
   return b && {i: b.i, j: b.j, rev: true};
 }
+function via(r, i, j, P, rad) {  // did the matched stretch i..j pass within rad of P
+  if (P) for (let k = i; k <= j; k++) if (dist(r.lat[k], r.lon[k], P[0], P[1]) <= rad) return true;
+  return false;
+}
+function wayOf(r, m, C, D, rad) {  // which way an A-to-B match went: by C, by D, both or neither; the other direction apart
+  const c = via(r, m.i, m.j, C, rad), d = via(r, m.i, m.j, D, rad);
+  return (m.rev ? '↩ ' : '') + (c && d ? 'C and D' : c ? 'C' : d ? 'D' : 'Other');
+}
+const median = xs => { const v = xs.filter(x => x != null).sort((a, b) => a - b), n = v.length;
+  return n ? (n % 2 ? v[n >> 1] : (v[n / 2 - 1] + v[n / 2]) / 2) : null; };
+function wayStats(xs) {  // one row per way, fastest median moving time first; medians, so one odd ride does not move it
+  const by = new Map(); xs.forEach(x => by.set(x.g, [...(by.get(x.g) || []), x]));
+  return [...by].map(([g, v]) => { const md = k => median(v.map(x => x[k]));
+    return {g, n: v.length, mov: md('mov'), best: Math.min(...v.map(x => x.mov)), el: md('el'), m: md('m'), kmh: md('kmh'), w: md('w'), hr: md('hr')};
+  }).sort((a, b) => a.mov - b.mov);
+}
 function segStats(r, i, j) {  // time-weighted averages; gaps over 30 s count as stops
   let mov = 0, hw = 0, ht = 0, pw = 0, pt = 0;
   for (let k = i + 1; k <= j; k++) {
@@ -386,12 +402,14 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
       <input type="number" id="tkmh" value="40" min="1" style="width:56px"> km/h, starting <input type="range" id="toff" min="0" max="100" value="0"></div>
     <div class="mute" id="tinfo"></div></div>
   <table id="spots"></table></div>
-  <div id="abbox"><div class="mute">Click the map to drop A, then B; drag them to adjust. Lists every ride that passed A, then B.</div><div class="row">
-    <button id="setA">Move A</button><button id="setB">Move B</button><button id="clear">Clear</button>
+  <div id="abbox"><div class="mute">Click the map to drop A, then B; drag them to adjust. Lists every ride that passed A, then B.
+    To compare two ways of getting there, also drop C on one way and D on the other: the rides are then split by which they passed.</div><div class="row">
+    <button id="setA">Move A</button><button id="setB">Move B</button><button id="setC">Move C</button><button id="setD">Move D</button><button id="clear">Clear</button>
     <label><input type="checkbox" id="either"> Either direction</label>
   </div>
   <div class="row">Radius <input type="range" id="rad" min="30" max="500" step="10" value="100"> <span id="radv">100 m</span></div>
   <div id="summary" class="mute"></div>
+  <table id="ways"></table>
   <div id="likebox" style="display:none"><div class="row"><button id="like" title="Its hills and flats over the same length, anywhere you have ridden, either way round">Find roads shaped like this stretch</button></div>
     <div class="row mute">Allow: first half steeper or gentler by <input type="range" id="tols" min="0" max="50" step="10" value="20"> <span id="tolsv"></span></div>
     <div class="row mute">longer or shorter by <input type="range" id="toll" min="0" max="30" step="10" value="0"> <span id="tollv"></span> (each 10% is another pass: slower)</div>
@@ -673,31 +691,32 @@ function pickSpot(c) {
 }
 
 // A-to-B
-let A = null, B = null, active = null, sel = null, selX = null, segLine = null, results = [], shown = [], sortKey = 's', sortDir = -1;
+let A = null, B = null, PC = null, PD = null, active = null, sel = null, selX = null, segLine = null, results = [], shown = [], sortKey = 's', sortDir = -1;
 $('zoom').onclick = () => { if (shown.length) map.fitBounds(L.featureGroup(shown.map(r => r.line)).getBounds()); };
 const mk = (lbl, col) => L.marker([0, 0], {draggable: true, icon: L.divIcon({className: '', iconSize: [24, 24], iconAnchor: [12, 12],
   html: `<div style="width:24px;height:24px;border-radius:50%;background:${col};color:#fff;font-weight:700;text-align:center;line-height:24px;border:2px solid #fff">${lbl}</div>`})});
-const pt = {A: {m: mk('A', '#2b8a3e'), c: L.circle([0, 0], {radius: +$('rad').value, color: '#2b8a3e', weight: 1, fillOpacity: .08})},
-            B: {m: mk('B', '#c92a2a'), c: L.circle([0, 0], {radius: +$('rad').value, color: '#c92a2a', weight: 1, fillOpacity: .08})}};
+const ABCD = ['A', 'B', 'C', 'D'], pt = {};
+[['A', '#2b8a3e'], ['B', '#c92a2a'], ['C', '#7048e8'], ['D', '#0c8599']].forEach(([w, col]) =>
+  pt[w] = {m: mk(w, col), c: L.circle([0, 0], {radius: +$('rad').value, color: col, weight: 1, fillOpacity: .08})});
 $('radv').textContent = $('rad').value + ' m';
 function place(which, ll) {
-  const p = pt[which]; p.m.setLatLng(ll).addTo(map); p.c.setLatLng(ll).addTo(map);
-  if (which === 'A') A = [ll.lat, ll.lng]; else B = [ll.lat, ll.lng];
+  const p = pt[which], v = [ll.lat, ll.lng]; p.m.setLatLng(ll).addTo(map); p.c.setLatLng(ll).addTo(map);
+  if (which === 'A') A = v; else if (which === 'B') B = v; else if (which === 'C') PC = v; else PD = v;
 }
-['A', 'B'].forEach(w => pt[w].m.on('drag', e => { pt[w].c.setLatLng(e.latlng); }).on('dragend', e => { place(w, e.target.getLatLng()); update(); }));
+ABCD.forEach(w => pt[w].m.on('drag', e => { pt[w].c.setLatLng(e.latlng); }).on('dragend', e => { place(w, e.target.getLatLng()); update(); }));
+const showActive = () => ABCD.forEach(w => $('set' + w).className = active === w ? 'on' : '');
 function drop(ll) {  // a click on the map or a ride, in the A to B or builder tab, drops a point; true when it did
   if (tab === 'build') { addPt(ll); return true; }
   if (tab !== 'ab') return false;
-  const w = active || (!A ? 'A' : !B ? 'B' : null);
+  const w = active || (!A ? 'A' : !B ? 'B' : !PC ? 'C' : !PD ? 'D' : null);
   if (!w) return false;
-  place(w, ll); active = null; $('setA').className = $('setB').className = ''; update();
+  place(w, ll); active = null; showActive(); update();
   return true;
 }
 map.on('click', e => drop(e.latlng));
-['A', 'B'].forEach(w => $('set' + w).onclick = () => { active = active === w ? null : w;
-  $('setA').className = active === 'A' ? 'on' : ''; $('setB').className = active === 'B' ? 'on' : ''; });
-$('clear').onclick = () => { A = B = null; ['A', 'B'].forEach(w => { pt[w].m.remove(); pt[w].c.remove(); }); update(); };
-$('rad').oninput = () => { $('radv').textContent = $('rad').value + ' m'; pt.A.c.setRadius(+$('rad').value); pt.B.c.setRadius(+$('rad').value); };
+ABCD.forEach(w => $('set' + w).onclick = () => { active = active === w ? null : w; showActive(); });
+$('clear').onclick = () => { A = B = PC = PD = null; ABCD.forEach(w => { pt[w].m.remove(); pt[w].c.remove(); }); update(); };
+$('rad').oninput = () => { $('radv').textContent = $('rad').value + ' m'; ABCD.forEach(w => pt[w].c.setRadius(+$('rad').value)); };
 $('rad').onchange = update;
 $('either').onchange = update;
 ['from', 'to', 'home'].forEach(id => $(id).onchange = refilter);
@@ -804,7 +823,7 @@ function setTab(t) {
   if (tab === 'routes' && selRoute) pickRoute(null);
   if (tab === 'places' && selPlace) pickPlace(null);
   if (tab === 'spots' && selSpot) pickSpot(selSpot);
-  if (tab === 'ab' && (A || B)) $('clear').onclick();
+  if (tab === 'ab' && (A || B || PC || PD)) $('clear').onclick();
   tab = t; keep();
   if (t === 'spots') $('spotsliders').append($('stopsliders')); else $('routes').before($('stopsliders'));  // one set of sliders and route filters, shown on both tabs
   Object.entries(BOX).forEach(([k, id]) => $(id).style.display = k === t ? '' : 'none');
@@ -822,7 +841,8 @@ function update() {
     const rad = +$('rad').value, either = $('either').checked;
     for (const r of vis) {
       const m = matchAB(r, A, B, rad, either);
-      if (m) { const s = segStats(r, m.i, m.j); results.push({r, ...m, ...s, s: r.s, n: r.n, kmh: s.mov ? s.m / s.mov * 3.6 : 0}); }
+      if (m) { const s = segStats(r, m.i, m.j);
+        results.push({r, ...m, ...s, s: r.s, n: r.n, kmh: s.mov ? s.m / s.mov * 3.6 : 0, g: PC || PD ? wayOf(r, m, PC, PD, rad) : null}); }
     }
     vis = results.map(x => x.r);  // a search narrows the map to its matches too
     $('summary').textContent = `${results.length} ride${results.length === 1 ? '' : 's'} went ${either ? 'between A and B' : 'from A to B'}. Clear to see all rides again.`;
@@ -837,12 +857,21 @@ function update() {
   render(); renderRoutes(); renderPlaces(); renderSpots();
 }
 function render() {
+  const split = results.some(x => x.g), cols = split ? [...COLS.slice(0, 2), ['g', 'Way'], ...COLS.slice(2)] : COLS;
+  const ws = split ? wayStats(results) : [];
+  $('ways').innerHTML = !ws.length ? '' : '<tr><th>Way</th><th>Rides</th><th title="Median">Moving</th><th>Slower</th><th>Best</th>' +
+    '<th title="Median: moving plus stops">Elapsed</th><th>km</th><th>km/h</th><th>W</th><th>bpm</th></tr>' +
+    ws.map((w, k) => `<tr><td><b>${w.g}</b></td><td>${w.n}</td><td>${fmtT(w.mov)}</td><td>${k ? '+' + fmtT(w.mov - ws[0].mov) : ''}</td>` +
+      `<td>${fmtT(w.best)}</td><td>${fmtT(w.el)}</td><td>${km(w.m)}</td><td>${w.kmh.toFixed(1)}</td>` +
+      `<td>${w.w != null ? Math.round(w.w) : ''}</td><td>${w.hr != null ? Math.round(w.hr) : ''}</td></tr>`).join('') +
+    `<caption class="mute" style="caption-side:bottom;text-align:left;padding-top:3px">Middle values (medians) of each way's rides. Few rides,
+      or different wind and effort, move these more than the way does: check Rides and W. ↩: ridden B to A.</caption>`;
   const rows = [...results].sort((a, b) => { const x = a[sortKey], y = b[sortKey];
     return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
   $('res').innerHTML = !results.length ? '' :
-    '<tr>' + COLS.map(([k, l]) => `<th data-k="${k}">${l}${k === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>' +
+    '<tr>' + cols.map(([k, l]) => `<th data-k="${k}">${l}${k === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>' +
     rows.map((x, k) => `<tr class="res${x.r === sel ? ' sel' : ''}" data-k="${k}"><td>${x.s.slice(0, 10)}</td>` +
-      `<td class="n" title="${x.n}">${x.rev ? '↩ ' : ''}${x.n}</td><td>${fmtT(x.el)}</td><td>${fmtT(x.mov)}</td><td>${(x.m / 1000).toFixed(1)}</td>` +
+      `<td class="n" title="${x.n}">${x.rev ? '↩ ' : ''}${x.n}</td>${split ? `<td>${x.g}</td>` : ''}<td>${fmtT(x.el)}</td><td>${fmtT(x.mov)}</td><td>${(x.m / 1000).toFixed(1)}</td>` +
       `<td>${x.kmh.toFixed(1)}</td><td>${x.w ?? ''}</td><td>${x.hr ?? ''}</td></tr>`).join('');
   $('res').querySelectorAll('th').forEach(th => th.onclick = () => {
     const k = th.dataset.k; sortDir = k === sortKey ? -sortDir : (k === 'n' ? 1 : -1); sortKey = k; render(); });
@@ -944,7 +973,15 @@ assert(matchAB(by('miss'), A, B, 100, true) === null, 'a track that misses A nev
 const lp = matchAB(by('loop'), A, B, 100, false);
 assert(lp && lp.i === 3 && lp.j === 13, 'first A->B pass on a repeated loop ' + JSON.stringify(lp));
 assert(matchAB(by('miss'), A, B, 1200, false) !== null, 'radius is honoured');
-console.log('matcher OK: 7 assertions');
+const Cv = [0.005, 0], Dv = [0.005, 0.01];  // C on the 'ab' road, D on the 'miss' road 1.1 km east
+assert(wayOf(by('ab'), ab, Cv, Dv, 100) === 'C', 'a ride through C goes the C way');
+assert(wayOf(by('ab'), ab, [-0.003, 0], null, 100) === 'Other', 'passing C before A does not count: only the A-to-B stretch');
+assert(wayOf(by('ba'), rev, null, Cv, 100) === '↩ D', 'the other direction is its own way');
+const WS = wayStats([{g: 'C', mov: 300, el: 400, m: 1000, kmh: 12, w: 200, hr: null}, {g: 'C', mov: 100, el: 120, m: 1000, kmh: 36, w: null, hr: null},
+                     {g: 'C', mov: 110, el: 130, m: 1000, kmh: 33, w: 220, hr: null}, {g: 'D', mov: 90, el: 200, m: 900, kmh: 36, w: 250, hr: 150}]);
+assert(WS.length === 2 && WS[0].g === 'D' && WS[1].n === 3 && WS[1].mov === 110 && WS[1].best === 100 && WS[1].w === 210 && WS[1].hr === null,
+       'per way: fastest median first, medians skip missing W ' + JSON.stringify(WS));
+console.log('matcher OK: 11 assertions');
 const RD = %s.map(decode), G = graph(RD, false), P1 = snap(G, [0.0002, 0.0001], 300), P2 = snap(G, [0.01, 0.0098], 300);
 assert(snap(G, [0.005, 0.005], 300).length === 0, 'nothing ridden within 300 m of the middle');
 const W = ways(G, P1, P2, 3), sum = W.map(w => [w.mov, Math.round(w.m)]);
