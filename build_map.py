@@ -24,6 +24,7 @@ import loops
 
 HOME = Path.home() / ".route-browser"  # outside every checkout, beside the cache (as in fetch.py)
 CACHE, OUT, STATUS = HOME / "cache", HOME / "routes.html", HOME / "fetch_status.json"
+BROKEN_M_KM = 80  # up+down metres per km (125-m steps) above which a ride's heights are dropped
 LEAFLET = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4"
 
 
@@ -55,7 +56,13 @@ def encode(r):
         for v in alt:
             last = last if v is None else v
             el.append(round(last))
-        out["al"] = delta(el)
+        pts, nxt = [], 0  # heights every 125 m: real rides climb up to ~40 m/km in total, broken ones drift 80+ (B7)
+        for e, x in zip(el, d):
+            if x >= nxt:
+                pts.append(e)
+                nxt = x + 125
+        if sum(abs(b - a) for a, b in zip(pts, pts[1:])) / max(d[-1] / 1000, 0.1) <= BROKEN_M_KM:
+            out["al"] = delta(el)
     return out
 
 
@@ -959,6 +966,8 @@ def self_test():
     zlat = [sum(0.0002 * math.cos(math.radians(40)) for _ in range(k)) for k in range(100)]
     zlon = [0.55 + sum(0.0002 * math.sin(math.radians(40)) * zz[q] for q in range(k)) for k in range(100)]
     alike_rides.append(ride("wiggle", zlat, zlon, 4, [1000.0] * 20 + [1000 + v for v in shape] + [1005.0] * 19))
+    assert "al" in ride("good", line(0, 100), 0.6, 4, [1000.0 + k for k in range(100)]), "a steady 45 m/km climb keeps its heights"
+    assert "al" not in ride("drift", line(0, 100), 0.6, 4, [1000.0 + 4 * k for k in range(100)]), "a ride drifting 180 m/km loses them"
     js = MATCHER_JS + """
 const R = %s.map(decode), A = [0, 0], B = [0.01, 0], by = id => R.find(r => r.id === id);
 const assert = (c, m) => { if (!c) { console.error('FAIL: ' + m); process.exit(1); } };
