@@ -2,6 +2,15 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-10 — #18 merged and #19 merged: New spots for short reps, and help on the page
+- #18 merged: the shortest-stretch slider starts at 1 min (it stopped at 4, hiding 1-4 min climbs), New spots
+  headings sort with a From home column, and every ride name links to the activity in Garmin Connect.
+- #19 merged: Sheldon found New spots confusing to use. Every tab gets a collapsible "How to use" box with
+  numbered steps; New spots and Roads alike headings explain themselves on hover (dotted underline); the km
+  filter moved off the shared sliders so it shows on New spots only. README New spots section rewritten as steps.
+- Checked in the browser before merge: each help box shows on its own tab only, 8 New spots headings carry
+  tooltips, km filter hidden on Routes, no console errors. Page rebuilt (3097 rides, 25.6 MB).
+
 ### 2026-12-10 — #15 merged (B8) and #17 merged (B6): both booked
 - #15 merged: Roads alike back to #9's speed (default sliders 2.0 s → 1.1 s, ±30% 13.1 s → 7.3 s), same rows.
 - #17 merged after it, with `main` merged into its branch first: search roads never ridden, and type a shape.
