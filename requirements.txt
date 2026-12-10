@@ -3,3 +3,4 @@ fitdecode
 numpy
 scipy
 python-dotenv
+pillow
