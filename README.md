@@ -74,6 +74,8 @@ Unregister-ScheduledTask -TaskName "Route browser refresh" -Confirm:$false
 - Runs start unticked. The filters apply to every tab; a route shows when any of its rides passes them. Leaving a tab puts the map back to all rides
   (the route builder keeps its route). The tab, ticks and sliders are remembered in your browser.
 - In the A to B and Route builder tabs, a click on the map or on a ride drops a point.
+- Each tab has a blue **How to use** box: click it for the steps. Hover a column heading with a dotted
+  underline to see what it means. Ride names open the activity in Garmin Connect.
 
 ### Routes you repeat
 
@@ -85,7 +87,7 @@ most typical ride:
   min+, long enough for a 20-min rep). A spot counts as a stop when enough of the rides that passed it
   slowed there, or paused, and were not climbing. Three sliders set how strict that is: the speed
   (default under 70% of usual), the share of rides (default 25%, so a robot that is red 1 time in 4
-  breaks a stretch and one coffee stop does not), and the shortest stretch shown (default 8 min, up
+  breaks a stretch and one coffee stop does not), and the shortest stretch shown (default 8 min, from 1
   to 60), with an optional longest.
 - red = climbs of 25 m+ at 3%+ that take 1 to 15 min.
 - warm-up to the first stretch, and last stretch to the finish, in minutes.
@@ -102,14 +104,27 @@ more rides. A hard effort is 5 min+ above 1.12x that ride's median power, or 90 
 both ways or one way, and the easy time between them. Click a session to draw its reps: magenta one
 way, teal the other. Rides without power are not searched.
 
-### Possible new spots
+### New spots
 
-The no-stop stretches and climbs on your routes that no repeat place covers, longest first, using the
-same sliders and route filters as Routes you repeat, which show on both tabs; here the length limits
-apply to climbs too. The Ride column is the whole route's moving time. The same road on several routes is listed once; "Both ways" means it is also stop-free
-heading the other way on one of your routes, so back-and-forth reps should work there.
+Places on roads you already ride where you could do intervals but never have: the no-stop stretches and
+climbs on your routes that no repeat place covers.
 
-Click a spot to show only its route's rides, with the spot in orange. Under the sliders:
+1. **Set your rep length.** Shortest stretch and longest (min) are how long one rep lasts at your usual
+   pace; here they apply to climbs too. For 2-min reps try shortest 2, longest 5. *Only stretches of at
+   least N km* drops shorter ones.
+2. **Sort.** Longest first to start with; click a heading to sort by it, again to flip. *From home* puts
+   the nearest first (straight line to the stretch's start).
+3. **Click a row** to show only its route's rides, with the stretch in orange. Click it again to let go.
+4. **Check it**, with the buttons under the sliders (below).
+
+The sliders and route filters are the ones from Routes you repeat, shown on both tabs. Nothing listed?
+Lower the shortest stretch, blank the longest, move the speed slider left or the rides slider right, or
+widen the dates and types. Columns: On is the route, Ride the whole route's moving time, Starts how far
+into the ride, Lasts the time at your usual pace, Grad. the average gradient. The same road on several
+routes is listed once; Both ways means it is also stop-free heading the other way on one of your routes,
+so back-and-forth reps should work there.
+
+With a row picked:
 
 - Each ride on this stretch opens A to B with A and B on its ends: every ride's time, W and bpm there.
 - Test N min at a speed you set: a blue window you slide along the stretch, with the km of the ride

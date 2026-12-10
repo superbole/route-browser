@@ -388,6 +388,10 @@ table { width:100%; border-collapse:collapse; font-size:12.5px; }
 th { text-align:left; cursor:pointer; border-bottom:1px solid var(--line); padding:3px 4px; white-space:nowrap; user-select:none; }
 td { padding:3px 4px; border-bottom:1px solid var(--line); white-space:nowrap; }
 tr.res { cursor:pointer; } tr.res:hover, tr.sel { background:rgba(28,126,214,.12); }
+details.help { background:rgba(28,126,214,.07); border-radius:6px; padding:4px 8px; margin:6px 0; font-size:12.5px; }
+details.help summary { cursor:pointer; color:var(--hl); font-weight:600; }
+details.help ol, details.help ul { margin:4px 0; padding-left:20px; } details.help li { margin:2px 0; }
+th[title] { text-decoration:underline dotted var(--mute); text-underline-offset:3px; }
 td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
 .leaflet-container { background:#ddd; }
 @media (max-width: 760px) { #wrap { flex-direction:column; } #map { flex:none; height:55vh; } #side { width:auto; border:0; } }
@@ -409,22 +413,41 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
   <div class="row">on at least <input type="range" id="share" min="10" max="60" step="5" value="25"> <span id="sharev"></span> of the rides there</div>
   <div class="row">Shortest stretch <input type="range" id="minlen" min="1" max="60" step="1" value="8"> <span id="minv"></span>
     longest <input type="number" id="maxlen" min="1" step="5" placeholder="any" style="width:64px"> min</div>
-  <div class="row">New spots: at least <input type="number" id="minkm" min="0" step="1" placeholder="any" style="width:64px"> km</div>
   <div class="mute">Less strict: speed slider left (only real slowdowns count), rides slider right (only spots where you often slow count).</div>
   <div class="row">Show <select id="rkind"><option value="">loops and one way</option><option value="loop">loops only</option>
     <option value="one">one way only</option></select> moving <input type="number" id="rmin" min="0" step="5" placeholder="any" style="width:64px">
     to <input type="number" id="rmax" min="0" step="5" placeholder="any" style="width:64px"> min ride</div></div>
+  <details class="help"><summary>ⓘ How to use Routes you repeat</summary><ol>
+    <li>Click a route to show only its rides, drawn on its most typical ride. Click it again to show all.</li>
+    <li>Under the table, its no-stop stretches (green) and climbs (red) are listed with where they start. Click one to light it up in orange; its box hides or shows it.</li>
+    <li>Find a 1-hour loop: pick <i>loops only</i> and moving 50 to 70 min, then sort by a column.</li>
+  </ol>The sliders decide what a stop is: a place where enough of your rides slowed below the speed set.
+    A red light that catches you 1 time in 4 breaks a stretch at the default 25%; one coffee stop does not.</details>
   <table id="routes"></table>
   <div id="rdetail"></div></div>
   <div id="placebox"><div class="mute">Roads where a ride with power had 3+ hard efforts on the same stretch (or 2 of 5 min+),
     in 2+ rides. Click one to see its sessions; reps are <span style="color:#ae3ec9">magenta</span> one way and
     <span style="color:#1098ad">teal</span> the other.</div>
+  <details class="help"><summary>ⓘ How to use Repeat places</summary><ol>
+    <li>Click a place to list every session you did there and show those rides.</li>
+    <li>Click a session to draw its reps on the map.</li>
+  </ol>Only rides with power are searched. <i>Usually</i> is your typical rep, <i>Between</i> the easy time between reps.</details>
   <table id="places"></table>
   <div id="pdetail"></div></div>
-  <div id="spotbox"><div class="mute">No-stop stretches and climbs on routes you ride that you have not used for repeats yet,
-    longest first; click a heading to sort (From home: nearest first). The sliders set what counts. "Both ways" = also stop-free heading the other way on one of your routes.
-    Click one to see it in orange.</div>
+  <div id="spotbox"><div class="mute">Places on roads you already ride where you could do intervals but never have:
+    stretches with no stops, and climbs.</div>
+  <details class="help"><summary>ⓘ How to use New spots</summary><ol>
+    <li><b>Set your rep length.</b> Shortest stretch and longest (min) below are how long one rep lasts at your usual pace.
+      For 2-min reps try shortest 2, longest 5. Climbs follow the same limits.</li>
+    <li><b>Sort the list.</b> Click a column heading; click again to flip it. <i>From home</i> puts the nearest first, <i>Lasts</i> the longest.</li>
+    <li><b>Click a row</b> to see that stretch in orange on the map. Click it again to let go.</li>
+    <li><b>Check it.</b> With a row picked, <i>Each ride on this stretch</i> lists your past times, W and bpm there.
+      <i>Test N min at X km/h</i> draws a blue rep of that length; slide it to pick where to start. Red text means the stretch is too short.</li>
+  </ol>
+  <b>List empty or too short?</b> Lower the shortest stretch, blank the longest, move the speed slider left or the rides slider right
+  (fewer slowdowns count as stops), or widen the dates and ride types at the top. Hover a column heading to see what it means.</details>
   <div id="spotsliders"></div>
+  <div class="row">Only stretches of at least <input type="number" id="minkm" min="0" step="1" placeholder="any" style="width:64px"> km</div>
   <div id="sdetail" style="display:none"><div class="row"><button id="spotab">Each ride on this stretch (time, W, bpm)</button></div>
     <div class="row">Test <input type="number" id="tmin" value="30" min="1" style="width:56px"> min at
       <input type="number" id="tkmh" value="40" min="1" style="width:56px"> km/h, starting <input type="range" id="toff" min="0" max="100" value="0"></div>
@@ -435,6 +458,12 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
     <button id="setA">Move A</button><button id="setB">Move B</button><button id="setC">Move C</button><button id="setD">Move D</button><button id="clear">Clear</button>
     <label><input type="checkbox" id="either"> Either direction</label>
   </div>
+  <details class="help"><summary>ⓘ How to use A to B</summary><ol>
+    <li>Click the map for A, again for B. Every ride that passed A and then B is listed, with its time between them.</li>
+    <li>Click a row to see that ride and its A-to-B part in orange.</li>
+    <li>Two ways to the same place? Click once more for C on one way, and again for D on the other. The rides are split by which way they took, and the table above compares them.</li>
+    <li>With a ride picked, <i>Find roads shaped like this stretch</i> looks for other roads with the same hills and flats. Or type a shape, like <i>1500 6</i> for a 1.5 km climb at 6%.</li>
+  </ol>The radius is how close a ride must pass to a point. Make it bigger if rides you expect are missing.</details>
   <div class="row">Radius <input type="range" id="rad" min="30" max="500" step="10" value="100"> <span id="radv">100 m</span></div>
   <div id="summary" class="mute"></div>
   <table id="ways"></table>
@@ -454,6 +483,11 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
     ridden, and you can drag it. Each leg takes the fastest way along roads you have ridden, joining pieces of different rides, timed
     at your average moving time on each piece; up to two other ways are listed if they are not much slower. Click a way to use it;
     hover to see it in orange.</div>
+  <details class="help"><summary>ⓘ How to use Route builder</summary><ol>
+    <li>Click the map for point 1, then 2, 3 and so on. Drag a point to move it; a red point found no road you have ridden near it.</li>
+    <li>Each leg shows the fastest way and up to two others. Click a way to use it.</li>
+    <li>Roads only count the way you rode them. Tick <i>Use roads both ways</i> if that blocks a route.</li>
+  </ol>The ride types at the top choose the roads: untick mountain biking to plan on the road only.</details>
   <div class="row"><button id="bundo">Remove last point</button><button id="bclear">Clear</button>
     <label title="A road you have ridden only one way counts for the other way too, at the same time"><input type="checkbox" id="beither"> Use roads both ways</label></div>
   <div id="btotal"></div><div id="blegs"></div></div>
@@ -691,16 +725,18 @@ function findSpots() {  // the length filter covers climbs here too: this list i
   }
 }
 let spKey = 's', spDir = -1;  // click a heading to sort, e.g. From home to find the nearest place for short reps
-const SCOLS = [['on', 'On', c => rname(c.x)], ['mv', 'Ride', c => c.x.mv], ['at', 'Starts', c => c.d.km], ['kind', 'Kind', c => c.kind],
-               ['s', 'Lasts', c => c.d.s], ['len', 'km', c => c.d.len], ['g', 'Grad.', c => c.d.g], ['home', 'From home', c => c.home],
-               ['both', 'Both ways', c => !!c.both]];
+const SCOLS = [['on', 'On', c => rname(c.x), 'The route the stretch is on'], ['mv', 'Ride', c => c.x.mv, "The whole route's moving time"],
+               ['at', 'Starts', c => c.d.km, 'How far into the ride the stretch starts'], ['kind', 'Kind', c => c.kind, 'No stops: flat or rolling with no stops. Climb: uphill'],
+               ['s', 'Lasts', c => c.d.s, 'How long it takes at your usual pace'], ['len', 'km', c => c.d.len], ['g', 'Grad.', c => c.d.g, 'Average gradient'],
+               ['home', 'From home', c => c.home, 'Straight-line distance from home to its start'],
+               ['both', 'Both ways', c => !!c.both, 'Also stop-free the other way, so you can ride back and forth']];
 function renderSpots() {
   if (tab !== 'spots') return;
   findSpots();
   const f = SCOLS.find(c => c[0] === spKey)[2];
   const rows = [...SPOTS].sort((a, b) => { const x = f(a), y = f(b); return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * spDir; });
   $('spots').innerHTML = !SPOTS.length ? '<tr><td class="mute">None at these settings.</td></tr>' :
-    '<tr>' + SCOLS.map(([k, l]) => `<th data-k="${k}">${l}${k === spKey ? (spDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>' +
+    '<tr>' + SCOLS.map(([k, l, , t]) => `<th data-k="${k}"${t ? ` title="${t}"` : ''}>${l}${k === spKey ? (spDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>' +
     rows.slice(0, 30).map(c => `<tr class="res${c === selSpot ? ' sel' : ''}" data-k="${SPOTS.indexOf(c)}"><td>${rname(c.x)}</td><td>${fmtT(c.x.mv)}</td><td>km ${c.d.km}</td>` +
       `<td>${c.kind}</td><td>${min(c.d.s)}</td><td>${c.d.len}</td><td>${c.d.g ?? ''}%</td>` +
       `<td>${c.home != null ? (c.home / 1000).toFixed(1) + ' km' : ''}</td><td>${c.both ? '✓' : ''}</td></tr>`).join('');
@@ -770,7 +806,9 @@ $('types').onchange = refilter;
 // roads shaped like the picked ride's A-to-B stretch (alike() above): the same hills and flats over the same length
 let likes = null, likeKey = 'e', likeDir = 1, likeSel = null, likeX = null;  // likeX: the stretch or typed shape searched for
 const likeLayer = L.featureGroup().addTo(map);
-const LCOLS = [['e', 'Fit'], ['diff', 'Differs'], ['home', 'From home'], ['n', 'Rides'], ['stops', 'Stopped'], ['date', 'Best ride']];
+const LCOLS = [['e', 'Fit', 'Average height difference in metres: lower is closer'], ['diff', 'Differs', 'How it departs from yours'],
+               ['home', 'From home', 'Straight-line distance from home to its start'], ['n', 'Rides', 'Rides found on it (at least)'],
+               ['stops', 'Stopped', 'Rides that stopped on it; for roads never ridden, its lights and signs'], ['date', 'Best ride']];
 function clearLikes() { likes = likeSel = null; likeLayer.clearLayers(); $('likeres').innerHTML = ''; }
 function runLike(x) {
   const tol = {s: $('tols').value / 100, l: $('toll').value / 100, e: $('tole').value / 100, b: $('tolb').value / 100};
@@ -812,7 +850,7 @@ function renderLikeTab() {  // click a heading to sort, like the A-to-B table; #
   const t = $('liketab'); if (!t) return;
   const rows = [...likes].sort((a, b) => { const x = a[likeKey], y = b[likeKey];
     return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * likeDir; });
-  t.innerHTML = '<tr><th>#</th>' + LCOLS.map(([k, l]) => `<th data-k="${k}">${l}${k === likeKey ? (likeDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>' +
+  t.innerHTML = '<tr><th>#</th>' + LCOLS.map(([k, l, tip]) => `<th data-k="${k}"${tip ? ` title="${tip}"` : ''}>${l}${k === likeKey ? (likeDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>' +
     rows.map(g => `<tr class="res${g === likeSel ? ' sel' : ''}" data-k="${g.rank - 1}"><td>${g.rank}</td><td>${g.e.toFixed(1)}</td>` +
       `<td>${g.diff}</td><td>${g.home != null ? km(g.home) + ' km' : ''}</td><td>${g.n || 'never'}</td><td>${g.stops}</td>` +
       `<td class="n" title="${g.r.ctl ? g.label : g.r.n}">${g.r.ctl ? g.label : go(g.r, g.label)}</td></tr>`).join('');
