@@ -2,6 +2,17 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-10 — #17 opened: roads never ridden, and typed shapes (B6)
+- Checkpoint 1 passed before building: Copernicus GLO-30 heights vs ride heights, 2 km windows, shape only, median
+  1.4 m (84,482 windows); on the most ridden route a ride is 1.3 m off another ride, 1.5 m off the terrain.
+  No device year is worse; Sheldon chose not to swap terrain heights into rides (decisions row on the branch).
+- PR #17 (`unridden-roads`): `roads.py` (run by hand) writes 10,862 km of unridden road within 30 km of home
+  (15,098 pieces, page 24.2 → 25.6 MB); Roads alike gets "Only roads never ridden" (lights and stop signs as
+  Stopped, name, speed limit, surface) and a typed shape (`1500 6`), added at Sheldon's ask mid-plan.
+- Searching rides and roads together showed no unridden road (rides filled all 25 places), hence roads only.
+- Conflicts with #15 in `alike()`: whichever merges second rebases. W6 books #17. Its own entry lands with the merge.
+- Data downloaded once into `~/.route-browser` (osm.json 68 MB, dem/ 2 x 37 MB); nothing with coordinates in the repo.
+
 ### 2026-12-10 — #16 merged (B7); B6 queued
 - #16 merged; page rebuilt from `main` (3097 rides). Checked in the page before the merge: a 2017-10-07 ride shows the
   "no heights" message, a 2017-03-07 evening ride lists sensible places (fit 1.1-1.2 m on 61 m of relief).
@@ -18,6 +29,20 @@ Newest first. What shipped and when; why it is like this is in [docs/decisions.m
   Sheldon tried a search in the rebuilt page and it is fast. Its own entry lands with the merge; W5 books it.
 - The brief's ~20 s / ~130 s were ~10x too high (timed through `eval`); decisions row and MISTAKES entry on the branch.
 - Until #15 merges, the nightly rebuild from `main` puts the slower matcher back in the page.
+
+### 2026-12-09 — Roads alike fast again (B8)
+- The one-row-per-road grouping skips the distance scan for a point outside a box around the marked stretch or a
+  listed place, and works out stops only for a hit it keeps. `fit2` allocates nothing per window.
+- Same 1.5 km search on the full history (3,096 rides), `alike()` loaded as a plain module in Node; rows identical
+  before and after at every setting, self-test unchanged (13 roads-alike assertions):
+
+  | code | no tolerances | default sliders | + length ±30% | first search (profiles) |
+  |---|---|---|---|---|
+  | #9 (`b0b1158`) | 1.1 s | n/a | n/a | +0.3 s |
+  | #12 (`03045f1`) | 2.9 s | 2.0 s | 13.1 s | +0.8 s |
+  | this | 1.6 s | 1.1 s | 7.3 s | +0.7 s |
+- The 2026-12-06 numbers (~20 s, ~130 s) were about 10x too high: that script ran the matcher through `eval`,
+  which slows every variable lookup. The page does not. Method recorded in docs/decisions.md.
 
 ### 2026-12-09 — #14 merged, and the Garmin fetch recovered
 - #14 merged (A to B ways, entry below). W3 closed: `main` pulled, self-test passes (11 matcher assertions),
