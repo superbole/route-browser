@@ -2,6 +2,11 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-10 — #16 merged (B7); B6 queued
+- #16 merged; page rebuilt from `main` (3097 rides). Checked in the page before the merge: a 2017-10-07 ride shows the
+  "no heights" message, a 2017-03-07 evening ride lists sensible places (fit 1.1-1.2 m on 61 m of relief).
+- Queue was empty after B7, so B6 (unridden roads) was pulled from the backlog with a brief.
+
 ### 2026-12-09 — Rides with broken heights leave Roads alike (B7)
 - `encode()` leaves out `al` when a ride's heights go up and down more than 80 m per km (125-m steps): 43 of 2,776 rides
   (2016: 7, 2017: 33, 2018: 1, 2021: 1, 2023: 1), so only 1 ride from 2023 on. Real rides sit under 40 m/km at p95.

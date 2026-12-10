@@ -2,9 +2,9 @@
 
 ## Queue
 
-1. **Drop rides with broken heights from Roads alike (B7)** — Sonnet · medium · AFK/Auto
-   Brief: [briefs/broken-heights.md](briefs/broken-heights.md)
-   About 1 ride in 10 has heights that make the new profile search unreliable; pick a rule and measure it.
+1. **Find roads shaped like a stretch on roads never ridden (B6)** — Opus · high · HITL/Plan
+   Brief: [briefs/unridden-roads.md](briefs/unridden-roads.md)
+   Needs OpenStreetMap roads and 30 m terrain heights; first check is whether those heights match a ride's.
 
 ## Watching
 
