@@ -31,14 +31,3 @@ Measured after #12 merged, on the full history in Node: a 1.5 km search went fro
 "one row per road" grouping loop at the end of `alike()`, which runs `dist` scans for every hit
 against the reference and every listed place; a bounding-box prefilter should remove most of it.
 Breaks the aim line "the page stays fast on a full history". Numbers and method in the brief.
-
-## B7. Rides with broken heights pollute Roads alike
-`Sonnet` · effort `medium` · `AFK/Auto` · added `2026-12-06` · issue `#11` · closed `2026-12-10`
-Brief: [broken-heights](briefs/broken-heights.md)
-Measured 2026-12-06 on the full history: about 1 ride in 10 has heights that cannot be right,
-mostly 2016-2017 (53 of 141 rides in 2017 have a median under 800 m on roads that read ~1,230 m
-on recent rides, drifting ~100 m per 1.5 km). As a reference they make the list random (the
-page says to pick a recent ride); as candidates a steady drift can match a steady descent.
-Idea: in `encode()` (build_map.py), drop `al` for a ride whose heights disagree with the other
-rides of its route (`loops.routes` medoid) by more than some RMS at matching points, or whose
-climb per km is implausible. Measure how many good rides a rule would also drop before choosing.
