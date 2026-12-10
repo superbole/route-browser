@@ -152,7 +152,8 @@ to sort by another column. Your own stretch, and roads overlapping it, are left 
 loosen the match: each half may be steeper or gentler (default ±20%), the place may be longer or shorter at the
 same gradients (default off; each 10% is another pass, so slower), and its bends per km may differ (default ±50%;
 far left ignores bends). Fit is the
-average height difference in metres once the two are lined up, Differs how it departs from yours, From home is
+average height difference in metres once the two are lined up, Differs how it departs from yours, Gradient the
+place's own gradient in each half (the limits let it differ from yours: `1500 6` finds about 4 to 7%), From home is
 where the place starts, Rides how many rides it was found on (a lower bound), Stopped how many of those stopped on it, and ↩ means you
 have only ridden it the other way. Click a place to see it in orange from its start (green dot) and its height
 profile against yours. Pick a recent ride as the reference: some older devices recorded heights badly. A short
