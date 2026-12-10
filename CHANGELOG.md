@@ -2,6 +2,14 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-10 — #20 opened: a Gradient column, and help that points to roads never ridden
+- Sheldon could not find the unridden-road search (it is on A to B, not New spots), then found its places
+  "not nearly as steep" as searched for.
+- Measured: not the terrain. On ridden roads, where terrain says 7 to 10% over 1.5 km, rides say a median 8%.
+  The ±20% per-half limit is: `1500 6` returned 3.9 to 6.6%, and Differs stops at −20% so it hid that.
+- PR #20 (`help-and-gradient`): a Gradient column (each half), the shape's own gradient above the table, a pointer
+  in New spots help, the tick named in A to B help. Self-test passes; checked in the page. W7 books it.
+
 ### 2026-12-10 — #18 merged and #19 merged: New spots for short reps, and help on the page
 - #18 merged: the shortest-stretch slider starts at 1 min (it stopped at 4, hiding 1-4 min climbs), New spots
   headings sort with a From home column, and every ride name links to the activity in Garmin Connect.
