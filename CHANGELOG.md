@@ -2,6 +2,13 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-10 — #15 merged (B8) and #17 merged (B6): both booked
+- #15 merged: Roads alike back to #9's speed (default sliders 2.0 s → 1.1 s, ±30% 13.1 s → 7.3 s), same rows.
+- #17 merged after it, with `main` merged into its branch first: search roads never ridden, and type a shape.
+  Per the PR, a picked ridden stretch with "Only roads never ridden" ticked was not clicked through.
+- On merged `main`: self-test passes (17 roads-alike, 3 roads-never-ridden), page rebuilt (3097 rides,
+  15,098 unridden pieces, 25.6 MB). Branches and briefs deleted; W5 and W6 closed.
+
 ### 2026-12-10 — #17 opened: roads never ridden, and typed shapes (B6)
 - Checkpoint 1 passed before building: Copernicus GLO-30 heights vs ride heights, 2 km windows, shape only, median
   1.4 m (84,482 windows); on the most ridden route a ride is 1.3 m off another ride, 1.5 m off the terrain.
@@ -68,7 +75,7 @@ Newest first. What shipped and when; why it is like this is in [docs/decisions.m
   W2 closed: `main` pulled here, self-test passes (13 roads-alike assertions), page rebuilt, branch deleted.
 - Timed on the full history (3,095 rides, `alike()` in Node on the page data): a 1.5 km search takes ~20 s at the
   default sliders and ~130 s with length ±30%, against ~6 s for #9's code on the same data. A profile puts most of
-  it in the new grouping loop. Queued as B8, ahead of B7. Numbers and method: [briefs/alike-speed.md](briefs/alike-speed.md).
+  it in the new grouping loop. Queued as B8, ahead of B7. Numbers and method: `briefs/alike-speed.md`.
 
 ### 2026-12-06 — #9 merged; tolerances follow-up opened as #12
 - #9 merged (entry below). Two later commits on its branch (leave out the marked road; steepness, length and bend
