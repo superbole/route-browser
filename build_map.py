@@ -407,7 +407,7 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
     <span style="color:#e03131">red</span> = climbs that suit repeats. ★ = 20 min+, long enough for a 20-min rep.</div>
   <div id="stopsliders"><div class="row">A stop is slowing under <input type="range" id="slow" min="50" max="80" step="10" value="70"> <span id="slowv"></span> of usual speed</div>
   <div class="row">on at least <input type="range" id="share" min="10" max="60" step="5" value="25"> <span id="sharev"></span> of the rides there</div>
-  <div class="row">Shortest stretch <input type="range" id="minlen" min="4" max="60" step="1" value="8"> <span id="minv"></span>
+  <div class="row">Shortest stretch <input type="range" id="minlen" min="1" max="60" step="1" value="8"> <span id="minv"></span>
     longest <input type="number" id="maxlen" min="1" step="5" placeholder="any" style="width:64px"> min</div>
   <div class="row">New spots: at least <input type="number" id="minkm" min="0" step="1" placeholder="any" style="width:64px"> km</div>
   <div class="mute">Less strict: speed slider left (only real slowdowns count), rides slider right (only spots where you often slow count).</div>
@@ -422,7 +422,7 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
   <table id="places"></table>
   <div id="pdetail"></div></div>
   <div id="spotbox"><div class="mute">No-stop stretches and climbs on routes you ride that you have not used for repeats yet,
-    longest first. The sliders set what counts. "Both ways" = also stop-free heading the other way on one of your routes.
+    longest first; click a heading to sort (From home: nearest first). The sliders set what counts. "Both ways" = also stop-free heading the other way on one of your routes.
     Click one to see it in orange.</div>
   <div id="spotsliders"></div>
   <div id="sdetail" style="display:none"><div class="row"><button id="spotab">Each ride on this stretch (time, W, bpm)</button></div>
@@ -489,6 +489,8 @@ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_M
 const fmtT = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
   return h ? `${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}` : `${m}:${String(x).padStart(2,'0')}`; };
 const link = r => `https://connect.garmin.com/modern/activity/${r.id}`;
+const go = (r, text) => `<a class="go" href="${link(r)}" target="_blank" rel="noopener" title="Open in Garmin Connect">${text}</a>`;
+document.addEventListener('click', e => { if (e.target.closest('a.go')) e.stopPropagation(); }, true);  // open the ride, not the row
 const FAINT = {color: '#7048e8', weight: 2, opacity: 0.35}, HOVER = {color: '#7048e8', weight: 4, opacity: 0.9};
 
 // home = the most common start point (~200 m grid), computed here and never written anywhere
@@ -574,13 +576,13 @@ function renderRoutes() {
   const sw = p => `<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${p === hot ? HOT : p.c}"></span>`;
   const st = parts.filter(p => p.kind === 's'), cl = parts.filter(p => p.kind === 'c');
   $('rdetail').innerHTML = !x ? '' : `<p><b>${rname(x)}</b>, ridden ${x.ids.length} times. Typical ride: ${x.km} km, ${fmtT(x.mv)} moving, ` +
-    `${fmtT(x.el)} elapsed, ${x.up} m climbing. Drawn on your ${byId[x.med].s.slice(0, 10)} ride, the most typical one. ` +
+    `${fmtT(x.el)} elapsed, ${x.up} m climbing. Drawn on your ${go(byId[x.med], byId[x.med].s.slice(0, 10) + ' ride')}, the most typical one. ` +
     `<button id="unroute">Show all rides</button></p>` +
     (st.length ? `<p>Warm-up to the first stretch: ${min(x.warm)}. Last stretch to the finish: ${min(x.home)}. Click a row to light it up in orange.</p>` +
       '<table><tr><th></th><th>Stretch starts</th><th>Lasts</th><th>km</th><th>Gradient</th></tr>' +
       st.map(p => `<tr class="res${p === hot ? ' sel' : ''}" data-p="${parts.indexOf(p)}">${box(p)}<td>${sw(p)} km ${p.d.km} (${min(p.d.at)} in)</td>` +
         `<td>${min(p.d.s)}${p.d.long ? ' ★' : ''}</td><td>${p.d.len}</td><td>${p.d.g ?? ''}%</td></tr>`).join('') + '</table>'
-      : '<p>No stretch of 8 min+ without stops.</p>') +
+      : `<p>No stretch of ${$('minlen').value} min+ without stops.</p>`) +
     (cl.length ? '<table><tr><th></th><th>Climb starts</th><th>Lasts</th><th>km</th><th>Gain</th><th>Gradient</th></tr>' +
       cl.map(p => `<tr class="res${p === hot ? ' sel' : ''}" data-p="${parts.indexOf(p)}">${box(p)}<td>${sw(p)} km ${p.d.km} (${min(p.d.at)} in)</td>` +
         `<td>${fmtT(p.d.s)}</td><td>${p.d.len}</td><td>${p.d.gain} m</td><td>${p.d.g}%</td></tr>`).join('') + '</table>' : '');
@@ -634,7 +636,7 @@ function renderPlaces() {
   const p = selPlace;
   $('pdetail').innerHTML = !p ? '' : `<p><b>${p.name}</b>: repeats in ${p.sess.length} rides. Click a session to draw its reps. ` +
     `<button id="unplace">Show all rides</button></p><table><tr><th>Date</th><th>Ride</th><th>Reps</th><th>W</th><th>Style</th><th>Between</th></tr>` +
-    p.sess.map((x, k) => `<tr class="res${x === selSess ? ' sel' : ''}" data-k="${k}"><td>${x.s}</td><td class="n" title="${x.n}">${x.n}</td>` +
+    p.sess.map((x, k) => `<tr class="res${x === selSess ? ' sel' : ''}" data-k="${k}"><td>${x.s}</td><td class="n" title="${x.n}">${go(x, x.n)}</td>` +
       `<td>${x.reps.length} x ${Math.round(x.reps.reduce((a, r) => a + r.s, 0) / x.reps.length / 60 * 10) / 10} min</td>` +
       `<td>${Math.round(x.reps.reduce((a, r) => a + r.w, 0) / x.reps.length)}</td><td>${x.both ? 'both ways' : 'one way'}</td>` +
       `<td>${x.rec != null ? min(x.rec) : ''}</td></tr>`).join('') + '</table>';
@@ -675,7 +677,8 @@ function findSpots() {  // the length filter covers climbs here too: this list i
     [...x.stretches.map(d => ({x, r, d, kind: 'No stops'})), ...x.climbs.filter(d => d.s >= minS && d.s <= maxS).map(d => ({x, r, d, kind: 'Climb'}))].forEach(c => {
       c.cells = new Set(); for (let k = c.d.i; k <= c.d.j; k++) c.cells.add(ck(r.lat[k], r.lon[k]));
       let u = 0; c.cells.forEach(q => u += usedCells.has(q));
-      if (c.d.len >= minKm && u / c.cells.size < .2) { c.b = brg(r, c.d); all.push(c); } }); });
+      if (c.d.len >= minKm && u / c.cells.size < .2) {
+        c.b = brg(r, c.d); c.home = HOME ? dist(HOME[0], HOME[1], r.lat[c.d.i], r.lon[c.d.i]) : null; all.push(c); } }); });
   all.sort((a, b) => b.d.s - a.d.s);
   SPOTS = [];
   for (const c of all) {  // the same road on several routes is one spot; seen the other way round, it is "both ways"
@@ -687,13 +690,22 @@ function findSpots() {  // the length filter covers climbs here too: this list i
     if (same) selSpot = same; else pickSpot(null);
   }
 }
+let spKey = 's', spDir = -1;  // click a heading to sort, e.g. From home to find the nearest place for short reps
+const SCOLS = [['on', 'On', c => rname(c.x)], ['mv', 'Ride', c => c.x.mv], ['at', 'Starts', c => c.d.km], ['kind', 'Kind', c => c.kind],
+               ['s', 'Lasts', c => c.d.s], ['len', 'km', c => c.d.len], ['g', 'Grad.', c => c.d.g], ['home', 'From home', c => c.home],
+               ['both', 'Both ways', c => !!c.both]];
 function renderSpots() {
   if (tab !== 'spots') return;
   findSpots();
+  const f = SCOLS.find(c => c[0] === spKey)[2];
+  const rows = [...SPOTS].sort((a, b) => { const x = f(a), y = f(b); return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * spDir; });
   $('spots').innerHTML = !SPOTS.length ? '<tr><td class="mute">None at these settings.</td></tr>' :
-    '<tr><th>On</th><th>Ride</th><th>Starts</th><th>Kind</th><th>Lasts</th><th>km</th><th>Grad.</th><th>Both ways</th></tr>' +
-    SPOTS.slice(0, 30).map((c, k) => `<tr class="res${c === selSpot ? ' sel' : ''}" data-k="${k}"><td>${rname(c.x)}</td><td>${fmtT(c.x.mv)}</td><td>km ${c.d.km}</td>` +
-      `<td>${c.kind}</td><td>${min(c.d.s)}</td><td>${c.d.len}</td><td>${c.d.g ?? ''}%</td><td>${c.both ? '✓' : ''}</td></tr>`).join('');
+    '<tr>' + SCOLS.map(([k, l]) => `<th data-k="${k}">${l}${k === spKey ? (spDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>' +
+    rows.slice(0, 30).map(c => `<tr class="res${c === selSpot ? ' sel' : ''}" data-k="${SPOTS.indexOf(c)}"><td>${rname(c.x)}</td><td>${fmtT(c.x.mv)}</td><td>km ${c.d.km}</td>` +
+      `<td>${c.kind}</td><td>${min(c.d.s)}</td><td>${c.d.len}</td><td>${c.d.g ?? ''}%</td>` +
+      `<td>${c.home != null ? (c.home / 1000).toFixed(1) + ' km' : ''}</td><td>${c.both ? '✓' : ''}</td></tr>`).join('');
+  $('spots').querySelectorAll('th').forEach(th => th.onclick = () => { const k = th.dataset.k;
+    spDir = k === spKey ? -spDir : (['on', 'kind', 'home'].includes(k) ? 1 : -1); spKey = k; renderSpots(); });
   $('spots').querySelectorAll('tr.res').forEach(tr => tr.onclick = () => pickSpot(SPOTS[+tr.dataset.k]));
 }
 let winLine = null;
@@ -803,7 +815,7 @@ function renderLikeTab() {  // click a heading to sort, like the A-to-B table; #
   t.innerHTML = '<tr><th>#</th>' + LCOLS.map(([k, l]) => `<th data-k="${k}">${l}${k === likeKey ? (likeDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>' +
     rows.map(g => `<tr class="res${g === likeSel ? ' sel' : ''}" data-k="${g.rank - 1}"><td>${g.rank}</td><td>${g.e.toFixed(1)}</td>` +
       `<td>${g.diff}</td><td>${g.home != null ? km(g.home) + ' km' : ''}</td><td>${g.n || 'never'}</td><td>${g.stops}</td>` +
-      `<td class="n" title="${g.r.ctl ? g.label : g.r.n}">${g.label}</td></tr>`).join('');
+      `<td class="n" title="${g.r.ctl ? g.label : g.r.n}">${g.r.ctl ? g.label : go(g.r, g.label)}</td></tr>`).join('');
   t.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k;
     likeDir = k === likeKey ? -likeDir : (k === 'e' || k === 'home' ? 1 : -1); likeKey = k; renderLikeTab(); });
   t.querySelectorAll('tr.res').forEach(tr => tr.onclick = () => { likeSel = likes[+tr.dataset.k]; renderLikeTab(); showLike(likeSel); });
@@ -917,7 +929,7 @@ function render() {
   $('res').innerHTML = !results.length ? '' :
     '<tr>' + cols.map(([k, l]) => `<th data-k="${k}">${l}${k === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>' +
     rows.map((x, k) => `<tr class="res${x.r === sel ? ' sel' : ''}" data-k="${k}"><td>${x.s.slice(0, 10)}</td>` +
-      `<td class="n" title="${x.n}">${x.rev ? '↩ ' : ''}${x.n}</td>${split ? `<td>${x.g}</td>` : ''}<td>${fmtT(x.el)}</td><td>${fmtT(x.mov)}</td><td>${(x.m / 1000).toFixed(1)}</td>` +
+      `<td class="n" title="${x.n}">${x.rev ? '↩ ' : ''}${go(x.r, x.n)}</td>${split ? `<td>${x.g}</td>` : ''}<td>${fmtT(x.el)}</td><td>${fmtT(x.mov)}</td><td>${(x.m / 1000).toFixed(1)}</td>` +
       `<td>${x.kmh.toFixed(1)}</td><td>${x.w ?? ''}</td><td>${x.hr ?? ''}</td></tr>`).join('');
   $('res').querySelectorAll('th').forEach(th => th.onclick = () => {
     const k = th.dataset.k; sortDir = k === sortKey ? -sortDir : (k === 'n' ? 1 : -1); sortKey = k; render(); });
