@@ -23,7 +23,7 @@ from pathlib import Path
 import loops
 
 HOME = Path.home() / ".route-browser"  # outside every checkout, beside the cache (as in fetch.py)
-CACHE, OUT, STATUS = HOME / "cache", HOME / "routes.html", HOME / "fetch_status.json"
+CACHE, OUT, STATUS, ROADS = HOME / "cache", HOME / "routes.html", HOME / "fetch_status.json", HOME / "roads.json"
 BROKEN_M_KM = 80  # up+down metres per km (125-m steps) above which a ride's heights are dropped
 LEAFLET = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4"
 
@@ -328,7 +328,8 @@ function alike(rides, ref, i, j, top = 25, tol = {}) {  // places shaped like re
   for (const h of hits) {
     const r = h.r, mid = Math.round((h.k1 + h.k2) / 2);
     if (on(refPts, r.lat[h.k1], r.lon[h.k1]) || on(refPts, r.lat[h.k2], r.lon[h.k2])) continue;
-    const st = segStats(r, Math.min(h.k1, h.k2), Math.max(h.k1, h.k2)), stop = st.el - st.mov > 0;
+    const lo = Math.min(h.k1, h.k2), hi = Math.max(h.k1, h.k2), st = segStats(r, lo, hi);  // a road never ridden (roads.py) has
+    const stop = r.ctl ? r.ctl.filter(k => k >= lo && k <= hi).length : st.el - st.mov > 0;  // no stops: count its lights and signs
     const g = out.find(g => on(g.pts, r.lat[mid], r.lon[mid]));
     if (g) { if (!g.ids.has(r.id)) { g.ids.add(r.id); g.stops += stop; g.fwd = g.fwd || !h.rev; } }
     else if (out.length < top) out.push({...h, a: [r.lat[h.k1], r.lon[h.k1]], pts: along(r, h.k1, h.k2),
@@ -338,6 +339,14 @@ function alike(rides, ref, i, j, top = 25, tol = {}) {  // places shaped like re
 }
 const shapeOf = g => { const x = Array.from(profile(g.r).a.subarray(g.s, g.s + g.W)); if (g.rev) x.reverse();
   const mu = x.reduce((p, q) => p + q) / x.length; return x.map(v => v - mu); };  // a place's heights, the way the shape runs
+function shapeRide(txt) {  // '400 -5, 600 0, 200 3': pieces of metres and gradient %, as a made-up reference ride for alike()
+  const ps = [...txt.matchAll(/(\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/g)].map(m => [+m[1], +m[2]]), m = ps.reduce((a, p) => a + p[0], 0);
+  if (m < 100) return null;
+  const hAt = x => { let h = 0; for (const [len, g] of ps) { const u = Math.min(x, len); h += u * g / 100; x -= u; } return h; };
+  const dd = Array.from({length: Math.round(m / STEP) + 1}, (_, k) => Math.min(k * STEP, m)), nan = dd.map(() => NaN);
+  // no position: it is nobody's own stretch, and its bendiness is NaN, which no bends limit rules out
+  return {r: {id: 'shape', n: 'your shape', s: '', dd, ele: dd.map(hAt), lat: nan, lon: nan, tt: dd.map(() => 0)}, i: 0, j: dd.length - 1, m};
+}
 """
 
 PAGE = """<!doctype html>
@@ -417,7 +426,12 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
   <div class="row">Radius <input type="range" id="rad" min="30" max="500" step="10" value="100"> <span id="radv">100 m</span></div>
   <div id="summary" class="mute"></div>
   <table id="ways"></table>
-  <div id="likebox" style="display:none"><div class="row"><button id="like" title="Its hills and flats over the same length, anywhere you have ridden, either way round">Find roads shaped like this stretch</button></div>
+  <div id="likebox"><div class="row"><button id="like" disabled title="Its hills and flats over the same length, anywhere you have ridden, either way round. Pick a ride in the list first">Find roads shaped like this stretch</button></div>
+    <div class="row" id="unrow" style="display:none"><label title="Roads within 30 km of home that no ride has been on, with heights from terrain data (python roads.py)">
+      <input type="checkbox" id="unridden"> Only roads never ridden</label></div>
+    <div class="row">or type a shape <input id="shape" placeholder="400 -5, 600 0, 200 3" style="width:150px"> <button id="likeshape">Find</button></div>
+    <div class="row mute">Each piece is metres then gradient %: <i>1500 6</i> is a 1.5 km climb at 6%, <i>400 -5, 600 0, 200 3</i> a dip sprint.
+      Widen the limits below to search a range: ±20% steepness and ±30% length on <i>1500 6</i> finds 1 to 2 km climbs at about 5 to 7%.</div>
     <div class="row mute">Allow: first half steeper or gentler by <input type="range" id="tols" min="0" max="50" step="10" value="20"> <span id="tolsv"></span></div>
     <div class="row mute">longer or shorter by <input type="range" id="toll" min="0" max="30" step="10" value="0"> <span id="tollv"></span> (each 10% is another pass: slower)</div>
     <div class="row mute">second half steeper or gentler by <input type="range" id="tole" min="0" max="50" step="10" value="20"> <span id="tolev"></span></div>
@@ -438,12 +452,12 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
 const raw = atob(DATA), bytes = new Uint8Array(raw.length);
 for (let k = 0; k < raw.length; k++) bytes[k] = raw.charCodeAt(k);
 const D = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
-const RIDES = D.rides, ROUTES = D.routes, PLACES = D.places;
+const RIDES = D.rides, ROUTES = D.routes, PLACES = D.places, ROADS = D.roads || [];
 document.getElementById('loading').remove();
 __MATCHER__
 const $ = id => document.getElementById(id);
 // ticks and sliders are remembered in this browser (per viewer, never shared); the page works without it
-const KEEP = ['home', 'either', 'slow', 'share', 'minlen', 'maxlen', 'minkm', 'rad', 'rkind', 'rmin', 'rmax', 'beither', 'tmin', 'tkmh'];
+const KEEP = ['home', 'either', 'slow', 'share', 'minlen', 'maxlen', 'minkm', 'rad', 'rkind', 'rmin', 'rmax', 'beither', 'tmin', 'tkmh', 'shape', 'unridden'];
 const kept = (() => { try { return JSON.parse(localStorage.getItem('route-browser-ui') || '{}'); } catch (e) { return {}; } })();
 const BOX = {routes: 'routebox', places: 'placebox', spots: 'spotbox', ab: 'abbox', build: 'buildbox'};
 let tab = BOX[kept.tab] ? kept.tab : 'routes';
@@ -454,7 +468,8 @@ function keep() {
   try { localStorage.setItem('route-browser-ui', JSON.stringify(o)); } catch (e) {}
 }
 document.addEventListener('change', keep);
-RIDES.forEach(decode);
+RIDES.forEach(decode); ROADS.forEach(decode);
+if (ROADS.length) $('unrow').style.display = '';
 const map = L.map('map', {preferCanvas: true});
 // Esri: a double-clicked routes.html sends no Referer, and OSM's own tiles then get blocked; CARTO wants a key
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
@@ -729,31 +744,43 @@ $('either').onchange = update;
 ['from', 'to', 'home'].forEach(id => $(id).onchange = refilter);
 $('types').onchange = refilter;
 // roads shaped like the picked ride's A-to-B stretch (alike() above): the same hills and flats over the same length
-let likes = null, likeKey = 'e', likeDir = 1, likeSel = null;
+let likes = null, likeKey = 'e', likeDir = 1, likeSel = null, likeX = null;  // likeX: the stretch or typed shape searched for
 const likeLayer = L.featureGroup().addTo(map);
 const LCOLS = [['e', 'Fit'], ['diff', 'Differs'], ['home', 'From home'], ['n', 'Rides'], ['stops', 'Stopped'], ['date', 'Best ride']];
 function clearLikes() { likes = likeSel = null; likeLayer.clearLayers(); $('likeres').innerHTML = ''; }
-$('like').onclick = () => {
-  const x = selX, tol = {s: $('tols').value / 100, l: $('toll').value / 100, e: $('tole').value / 100, b: $('tolb').value / 100};
-  $('likeres').innerHTML = '<p class="mute">Searching every shown ride…</p>';
-  setTimeout(() => { likes = alike(visible(), x.r, x.i, x.j, 25, tol); renderLikes(x, tol); }, 30);  // let the message paint first
-};
+function runLike(x) {
+  const tol = {s: $('tols').value / 100, l: $('toll').value / 100, e: $('tole').value / 100, b: $('tolb').value / 100};
+  const un = ROADS.length && $('unridden').checked;
+  likeX = x; $('likeres').innerHTML = `<p class="mute">Searching every ${un ? 'road never ridden' : 'shown ride'}…</p>`;
+  setTimeout(() => { likes = alike(un ? ROADS : visible(), x.r, x.i, x.j, 25, tol); renderLikes(x, tol, un); }, 30);  // let the message paint first
+}
+$('like').onclick = () => runLike(selX);
+$('likeshape').onclick = () => { const x = shapeRide($('shape').value);
+  if (x) runLike(x); else { clearLikes(); $('likeres').innerHTML = '<p class="mute">Type at least 100 m, as metres then gradient %: 1500 6</p>'; } };
+$('shape').onkeydown = e => { if (e.key === 'Enter') $('likeshape').click(); };
 ['tols', 'toll', 'tole', 'tolb'].forEach(id => { const show = () => $(id + 'v').textContent = id === 'tolb' && $(id).value == 0 ? 'any' : '±' + $(id).value + '%';
-  show(); $(id).oninput = show; $(id).onchange = () => { if (likes) $('like').click(); }; });  // a new limit searches again
+  show(); $(id).oninput = show; $(id).onchange = () => { if (likes) runLike(likeX); }; });  // a new limit searches again
+$('unridden').onchange = () => { if (likes) runLike(likeX); };
 const pct = (lbl, f) => Math.abs(f - 1) < .05 ? '' : `${lbl} ${f > 1 ? '+' : '−'}${Math.round(Math.abs(f - 1) * 100)}%`;
-function renderLikes(x, tol) {
+const esc = s => String(s).replace(/[<>&"]/g, c => `&#${c.charCodeAt(0)};`);  // OpenStreetMap names are other people's text
+function renderLikes(x, tol, un) {
   if (!likes) { $('likeres').innerHTML = '<p class="mute">This ride recorded no heights, or the stretch is under 100 m: pick another ride.</p>'; return; }
-  const rf = likes.ref, relief = Math.round(Math.max(...rf) - Math.min(...rf));
-  likes.forEach((g, k) => Object.assign(g, {rank: k + 1, n: g.ids.size, date: g.r.s, home: HOME ? dist(HOME[0], HOME[1], g.a[0], g.a[1]) : null,
+  const rf = likes.ref, relief = Math.round(Math.max(...rf) - Math.min(...rf)), typed = isNaN(likes.bend), yours = typed ? 'Your shape' : 'Your stretch';
+  likes.forEach((g, k) => Object.assign(g, {rank: k + 1, n: [...g.ids].filter(i => !String(i).startsWith('osm-')).length,
+    date: g.r.s, home: HOME ? dist(HOME[0], HOME[1], g.a[0], g.a[1]) : null,
+    label: g.r.ctl ? esc([g.r.n, g.r.mx && g.r.mx + ' km/h', g.r.sf].filter(Boolean).join(' · ')) : `${g.fwd ? '' : '↩ '}${g.r.s.slice(0, 10)} ${g.r.n}`,
     diff: [pct('length', g.sc), pct('1st half', g.fa), pct('2nd half', g.fb),
-           Math.abs(g.bd - likes.bend) < 20 ? '' : pct('bends', g.bd / Math.max(likes.bend, 1))].filter(Boolean).join(', ')}));
+           typed || Math.abs(g.bd - likes.bend) < 20 ? '' : pct('bends', g.bd / Math.max(likes.bend, 1))].filter(Boolean).join(', ')}));
   $('likeres').innerHTML = `<p class="mute">Places ${km(x.m)} km long${tol.l ? ` (±${Math.round(tol.l * 100)}%)` : ''} with the closest shape first, from the rides the filters show.
-    Your stretch is ${relief} m from lowest to highest. Fit: the average height difference in metres once lined up, so a fit
-    well under that is the same shape. Your stretch turns ${Math.round(likes.bend)}° per km (a straight road reads about 10, a winding
-    one 300 or more). Differs: how much longer, steeper in each half, or bendier it is than yours (within the limits above).
-    Your own stretch, and roads overlapping it, are left out. Click a heading to sort. Rides: how many rides it was found on; Stopped: how many of those
+    ${yours} is ${relief} m from lowest to highest. Fit: the average height difference in metres once lined up, so a fit
+    well under that is the same shape. ${typed ? 'A typed shape has no bends, so the bends limit is not used.' : `Your stretch turns
+    ${Math.round(likes.bend)}° per km (a straight road reads about 10, a winding one 300 or more).`} Differs: how much longer, steeper
+    in each half, or bendier it is than yours (within the limits above).
+    ${typed ? '' : 'Your own stretch, and roads overlapping it, are left out. '}Click a heading to sort. Rides: how many rides it was found on; Stopped: how many of those
     stopped on it. ↩: you have only ridden it the other way. Some older devices recorded heights badly: if the list looks
-    random, pick a recent ride.</p><div id="likeplot"></div>` +
+    random, pick a recent ride.${un ? ` Only roads never ridden were searched, with heights from terrain data (about as close
+    as two rides of one road): Rides says never, Stopped counts the traffic lights, stop and yield signs and level crossings
+    on it, and the last column is the road's name, speed limit and surface where mapped.` : ''}</p><div id="likeplot"></div>` +
     (likes.length ? '<table id="liketab"></table>' : '<p class="mute">No other place with this shape on the shown rides.</p>');
   renderLikeTab();
 }
@@ -763,8 +790,8 @@ function renderLikeTab() {  // click a heading to sort, like the A-to-B table; #
     return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * likeDir; });
   t.innerHTML = '<tr><th>#</th>' + LCOLS.map(([k, l]) => `<th data-k="${k}">${l}${k === likeKey ? (likeDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>' +
     rows.map(g => `<tr class="res${g === likeSel ? ' sel' : ''}" data-k="${g.rank - 1}"><td>${g.rank}</td><td>${g.e.toFixed(1)}</td>` +
-      `<td>${g.diff}</td><td>${g.home != null ? km(g.home) + ' km' : ''}</td><td>${g.n}</td><td>${g.stops}</td>` +
-      `<td class="n" title="${g.r.n}">${g.fwd ? '' : '↩ '}${g.date.slice(0, 10)} ${g.r.n}</td></tr>`).join('');
+      `<td>${g.diff}</td><td>${g.home != null ? km(g.home) + ' km' : ''}</td><td>${g.n || 'never'}</td><td>${g.stops}</td>` +
+      `<td class="n" title="${g.r.ctl ? g.label : g.r.n}">${g.label}</td></tr>`).join('');
   t.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k;
     likeDir = k === likeKey ? -likeDir : (k === 'e' || k === 'home' ? 1 : -1); likeKey = k; renderLikeTab(); });
   t.querySelectorAll('tr.res').forEach(tr => tr.onclick = () => { likeSel = likes[+tr.dataset.k]; renderLikeTab(); showLike(likeSel); });
@@ -888,7 +915,7 @@ function select(x) {
   if (sel) sel.line.setStyle(FAINT);
   if (segLine) { segLine.remove(); segLine = null; }
   sel = x ? x.r : null; selX = x;
-  clearLikes(); $('likebox').style.display = x ? '' : 'none';
+  clearLikes(); $('like').disabled = !x;
   if (x) {
     sel.line.setStyle({color: '#1c7ed6', weight: 4, opacity: 0.9}).bringToFront();
     const ll = []; for (let k = x.i; k <= x.j; k++) ll.push([sel.lat[k], sel.lon[k]]);
@@ -909,6 +936,7 @@ def build():
     rts = [x for x in loops.routes(recs) if x["far"] >= 1]  # under 1 km out = trainer or a circuit
     pls = loops.places(recs)
     st = json.loads(STATUS.read_text()) if STATUS.exists() else {}
+    roads = json.loads(ROADS.read_text(encoding="utf-8")) if ROADS.exists() else []  # roads.py: roads never ridden
     latest = max((r["s"][:10] for r in rides), default="none")
     updated = f"Updated {dt.datetime.now():%Y-%m-%d %H:%M}. Latest ride {latest}."
     banner = "" if st.get("ok", True) else (
@@ -918,10 +946,11 @@ def build():
     page = (PAGE.replace("LEAFLET", LEAFLET).replace("__MATCHER__", MATCHER_JS)
             .replace("__BANNER__", banner).replace("__UPDATED__", updated)
             .replace("__DATA__", base64.b64encode(gzip.compress(json.dumps(
-                {"rides": rides, "routes": rts, "places": pls}, separators=(",", ":")).encode(), 9, mtime=0)).decode()))
+                {"rides": rides, "routes": rts, "places": pls, "roads": roads}, separators=(",", ":")).encode(), 9, mtime=0)).decode()))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(page, encoding="utf-8")
-    print(f"{len(rides)} rides ({len(recs) - len(rides)} without GPS skipped), {len(rts)} routes, {len(pls)} repeat places -> {OUT} "
+    print(f"{len(rides)} rides ({len(recs) - len(rides)} without GPS skipped), {len(rts)} routes, {len(pls)} repeat places, "
+          f"{len(roads)} roads never ridden -> {OUT} "
           f"({OUT.stat().st_size / 1e6:.1f} MB)")
 
 
@@ -966,6 +995,17 @@ def self_test():
     zlat = [sum(0.0002 * math.cos(math.radians(40)) for _ in range(k)) for k in range(100)]
     zlon = [0.55 + sum(0.0002 * math.sin(math.radians(40)) * zz[q] for q in range(k)) for k in range(100)]
     alike_rides.append(ride("wiggle", zlat, zlon, 4, [1000.0] * 20 + [1000 + v for v in shape] + [1005.0] * 19))
+    # a road never ridden (roads.py): the dip again, no times, traffic lights at points 30 and 50 on it and 90 past it
+    import roads as rd
+    alike_rides.append(rd.record(7, line(0, 100), [0.65] * 100, [1000.0] * 20 + [1000 + v for v in shape] + [1005.0] * 19,
+                                 {"name": "Dip <Rd>", "maxspeed": "60"}, [30, 50, 90]))
+    way = lambda i, ns, pts: {"id": i, "nodes": ns, "tags": {}, "geometry": [{"lat": a, "lon": b} for a, b in pts]}  # noqa: E731
+    north, on, east = way(1, [1, 2, 3], [(0, 0), (.001, 0), (.002, 0)]), way(2, [3, 4], [(.002, 0), (.004, 0)]), way(3, [3, 5], [(.002, 0), (.002, .002)])
+    assert sorted(len(p) for p, _ in rd.chains([north, on, east])) == [2, 4], "a road carries straight on through a side street"
+    assert sorted(len(p) for p, _ in rd.chains([north, east])) == [2, 3], "but never turns a corner"
+    assert rd.pieces([False] * 20 + [True] * 4 + [False] * 20 + [True] * 10 + [False] * 5) == [(0, 44)], \
+        "a 100 m ridden crossing stays in; a 250 m ridden stretch cuts it, and the 125 m left after is too short"
+    print("roads never ridden OK: 3 assertions")
     assert "al" in ride("good", line(0, 100), 0.6, 4, [1000.0 + k for k in range(100)]), "a steady 45 m/km climb keeps its heights"
     assert "al" not in ride("drift", line(0, 100), 0.6, 4, [1000.0 + 4 * k for k in range(100)]), "a ride drifting 180 m/km loses them"
     js = MATCHER_JS + """
@@ -1025,7 +1065,14 @@ assert(fitOf(rs, 'same') < 1 && Math.abs(one(rs, 'same').fa - 1) < .05, 'the sam
 const rb = alike(LK, lk('ref'), 20, 80, 25, {b: .5});
 assert(fitOf(res, 'wiggle') < 1 && one(res, 'wiggle').bd > 200, 'a winding road with the same hills matches when bends are not checked ' + one(res, 'wiggle')?.bd);
 assert(!one(rb, 'wiggle') && fitOf(rb, 'same') < 1 && res.bend < 20, 'but not when they are; the straight one still does ' + res.bend);
-console.log('roads alike OK: 13 assertions');
+// the fixture's dip typed in: 61 points 22 m apart, 20 m down over the first 24 gaps, flat for 24, 5 m up over the last 12
+const SH = shapeRide('530 -3.77, 530 0, 265 1.89'), rt = alike(LK, SH.r, SH.i, SH.j);
+assert(fitOf(rt, 'same') < 1 && fitOf(rt, 'back') < 1, 'a typed dip finds the dip, both ways ' + JSON.stringify(rt.slice(0, 3).map(g => [g.r.id, g.e])));
+assert(rt.some(g => g.r.id === 'ref') && rt.filter(g => g.r.id === 'hill').every(g => g.e > 3), 'it has no own stretch to leave out, and the climb fits badly');
+assert(shapeRide('50 3') === null && shapeRide('1500 6').r.ele[60] === 90, 'under 100 m is refused; 1500 6 climbs 90 m');
+const osm = res.find(g => g.r.id === 'osm-7');
+assert(osm && osm.e < 1 && osm.stops === 2, 'a road never ridden is found, its lights on the stretch counted ' + JSON.stringify(osm && [osm.e, osm.stops]));
+console.log('roads alike OK: 17 assertions');
 """ % (json.dumps(fixture), json.dumps(roads), json.dumps(alike_rides))
     # the route library: two rides of one road with a stop at the same place both times, plus another road
     def rec(rid, lon, stop_at=None):

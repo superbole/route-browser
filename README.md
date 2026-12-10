@@ -4,7 +4,8 @@ Your outdoor rides and runs on one map: the routes you repeat with their no-stop
 the places you do repeats, possible new spots for them, every ride that passed point A then point
 B, and a route builder that plans a ride along roads you have ridden. It runs on your own computer
 with your own Garmin key (Garmin's free Personal API), and nothing leaves it except the calls to Garmin
-and the map (its library and tiles).
+and the map (its library and tiles), plus, if you search roads you have never ridden, one download of the
+roads and terrain heights around home (section "Roads you have never ridden").
 
 ## Set it up (once)
 
@@ -140,7 +141,34 @@ average height difference in metres once the two are lined up, Differs how it de
 where the place starts, Rides how many rides it was found on (a lower bound), Stopped how many of those stopped on it, and ↩ means you
 have only ridden it the other way. Click a place to see it in orange from its start (green dot) and its height
 profile against yours. Pick a recent ride as the reference: some older devices recorded heights badly. A short
-stretch takes a second or two, a 30 km one several seconds. Only roads you have ridden can be found.
+stretch takes a second or two, a 30 km one several seconds.
+
+No ride of the shape you want? Type it instead, in the box under the button, as pieces of metres then gradient %:
+`1500 6` is a 1.5 km climb at 6%, `400 -5, 600 0, 200 3` a dip sprint. The same sliders make it a range: ±20%
+steepness and ±30% length on `1500 6` finds climbs of 1 to 2 km at about 5 to 7%. A typed shape has no bends, so
+the bends slider does nothing for it.
+
+**Roads you have never ridden.** Once `roads.py` has run (below), tick Only roads never ridden to search those
+instead of your rides, with a picked stretch or a typed shape. Their heights come from terrain data, which agrees
+with your rides about as closely as two rides of one road agree with each other. For these roads Rides says never,
+Stopped counts the traffic lights, stop and yield signs and level crossings on the place, and the last column is the
+road's name, speed limit and surface where OpenStreetMap has them. Check a place on the map before riding it: the
+map data does not say whether a road is safe or open to bikes.
+
+To set it up, in this folder:
+
+```powershell
+python roads.py
+```
+
+```powershell
+python build_map.py
+```
+
+`roads.py` takes the roads within 30 km of home (motorways left out) from OpenStreetMap in one query, and the
+Copernicus terrain tiles for the area (public, about 37 MB each), keeps what no ride has been on, and writes
+`roads.json` beside the page: about 1.5 MB more page. Run it again now and then for new roads (delete
+`osm.json` in `.route-browser` first so the roads are fetched again); the nightly run leaves it alone.
 
 ### Route builder
 
@@ -157,8 +185,10 @@ mountain biking to plan on the road only.
 ## Privacy
 
 Every track starts at your home. Everything the tool downloads or builds lives in your `.route-browser`
-folder (`cache\`, `routes.html`, `fetch_status.json`, `refresh.log`), outside this folder and any git
-repo. Never upload or share the page or the cache: they show where you live.
+folder (`cache\`, `routes.html`, `fetch_status.json`, `refresh.log`, and from `roads.py`: `osm.json`,
+`roads.json`, `dem\`), outside this folder and any git repo. Never upload or share the page or the cache:
+they show where you live. `roads.py` sends OpenStreetMap only a box 60 km across round home and asks for whole
+terrain tiles (1 degree square); it never sends a ride, and never asks for the height of a single point.
 
 ## The Garmin key
 
