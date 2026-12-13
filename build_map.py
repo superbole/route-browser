@@ -445,7 +445,8 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
       <i>Test N min at X km/h</i> draws a blue rep of that length; slide it to pick where to start. Red text means the stretch is too short.</li>
   </ol>
   <b>List empty or too short?</b> Lower the shortest stretch, blank the longest, move the speed slider left or the rides slider right
-  (fewer slowdowns count as stops), or widen the dates and ride types at the top. Hover a column heading to see what it means.</details>
+  (fewer slowdowns count as stops), or widen the dates and ride types at the top. Hover a column heading to see what it means.
+  <br><b>Roads you have never ridden?</b> They are not here: open <i>A to B</i>, tick <i>Only roads never ridden</i> at the bottom and type a shape.</details>
   <div id="spotsliders"></div>
   <div class="row">Only stretches of at least <input type="number" id="minkm" min="0" step="1" placeholder="any" style="width:64px"> km</div>
   <div id="sdetail" style="display:none"><div class="row"><button id="spotab">Each ride on this stretch (time, W, bpm)</button></div>
@@ -463,6 +464,7 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
     <li>Click a row to see that ride and its A-to-B part in orange.</li>
     <li>Two ways to the same place? Click once more for C on one way, and again for D on the other. The rides are split by which way they took, and the table above compares them.</li>
     <li>With a ride picked, <i>Find roads shaped like this stretch</i> looks for other roads with the same hills and flats. Or type a shape, like <i>1500 6</i> for a 1.5 km climb at 6%.</li>
+    <li>To search roads you have never ridden, tick <i>Only roads never ridden</i> before you click Find. Either way works: a picked ride or a typed shape.</li>
   </ol>The radius is how close a ride must pass to a point. Make it bigger if rides you expect are missing.</details>
   <div class="row">Radius <input type="range" id="rad" min="30" max="500" step="10" value="100"> <span id="radv">100 m</span></div>
   <div id="summary" class="mute"></div>
@@ -807,6 +809,7 @@ $('types').onchange = refilter;
 let likes = null, likeKey = 'e', likeDir = 1, likeSel = null, likeX = null;  // likeX: the stretch or typed shape searched for
 const likeLayer = L.featureGroup().addTo(map);
 const LCOLS = [['e', 'Fit', 'Average height difference in metres: lower is closer'], ['diff', 'Differs', 'How it departs from yours'],
+               ['gr', 'Gradient', 'Its own average gradient, first half then second half (sorts by the whole place)'],
                ['home', 'From home', 'Straight-line distance from home to its start'], ['n', 'Rides', 'Rides found on it (at least)'],
                ['stops', 'Stopped', 'Rides that stopped on it; for roads never ridden, its lights and signs'], ['date', 'Best ride']];
 function clearLikes() { likes = likeSel = null; likeLayer.clearLayers(); $('likeres').innerHTML = ''; }
@@ -824,17 +827,20 @@ $('shape').onkeydown = e => { if (e.key === 'Enter') $('likeshape').click(); };
   show(); $(id).oninput = show; $(id).onchange = () => { if (likes) runLike(likeX); }; });  // a new limit searches again
 $('unridden').onchange = () => { if (likes) runLike(likeX); };
 const pct = (lbl, f) => Math.abs(f - 1) < .05 ? '' : `${lbl} ${f > 1 ? '+' : '−'}${Math.round(Math.abs(f - 1) * 100)}%`;
+const halves = y => { const n = y.length - 1, h = n >> 1, x = n >= 8 ? 2 : 0;  // halves as alike() splits them; x skips the
+  const g = (a, b) => (y[b] - y[a]) / ((b - a) * STEP) * 100;  // ends the 125 m smoothing flattens (a typed 6% read 5.8)
+  return {gr: g(x, n - x), grt: `${g(x, h).toFixed(1)} then ${g(h, n - x).toFixed(1)}%`}; };
 const esc = s => String(s).replace(/[<>&"]/g, c => `&#${c.charCodeAt(0)};`);  // OpenStreetMap names are other people's text
 function renderLikes(x, tol, un) {
   if (!likes) { $('likeres').innerHTML = '<p class="mute">This ride recorded no heights, or the stretch is under 100 m: pick another ride.</p>'; return; }
   const rf = likes.ref, relief = Math.round(Math.max(...rf) - Math.min(...rf)), typed = isNaN(likes.bend), yours = typed ? 'Your shape' : 'Your stretch';
-  likes.forEach((g, k) => Object.assign(g, {rank: k + 1, n: [...g.ids].filter(i => !String(i).startsWith('osm-')).length,
+  likes.forEach((g, k) => Object.assign(g, halves(shapeOf(g)), {rank: k + 1, n: [...g.ids].filter(i => !String(i).startsWith('osm-')).length,
     date: g.r.s, home: HOME ? dist(HOME[0], HOME[1], g.a[0], g.a[1]) : null,
     label: g.r.ctl ? esc([g.r.n, g.r.mx && g.r.mx + ' km/h', g.r.sf].filter(Boolean).join(' · ')) : `${g.fwd ? '' : '↩ '}${g.r.s.slice(0, 10)} ${g.r.n}`,
     diff: [pct('length', g.sc), pct('1st half', g.fa), pct('2nd half', g.fb),
            typed || Math.abs(g.bd - likes.bend) < 20 ? '' : pct('bends', g.bd / Math.max(likes.bend, 1))].filter(Boolean).join(', ')}));
   $('likeres').innerHTML = `<p class="mute">Places ${km(x.m)} km long${tol.l ? ` (±${Math.round(tol.l * 100)}%)` : ''} with the closest shape first, from the rides the filters show.
-    ${yours} is ${relief} m from lowest to highest. Fit: the average height difference in metres once lined up, so a fit
+    ${yours} is ${relief} m from lowest to highest, ${halves(rf).grt} (Gradient shows each place's own: the limits above let it differ). Fit: the average height difference in metres once lined up, so a fit
     well under that is the same shape. ${typed ? 'A typed shape has no bends, so the bends limit is not used.' : `Your stretch turns
     ${Math.round(likes.bend)}° per km (a straight road reads about 10, a winding one 300 or more).`} Differs: how much longer, steeper
     in each half, or bendier it is than yours (within the limits above).
@@ -852,7 +858,7 @@ function renderLikeTab() {  // click a heading to sort, like the A-to-B table; #
     return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * likeDir; });
   t.innerHTML = '<tr><th>#</th>' + LCOLS.map(([k, l, tip]) => `<th data-k="${k}"${tip ? ` title="${tip}"` : ''}>${l}${k === likeKey ? (likeDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>' +
     rows.map(g => `<tr class="res${g === likeSel ? ' sel' : ''}" data-k="${g.rank - 1}"><td>${g.rank}</td><td>${g.e.toFixed(1)}</td>` +
-      `<td>${g.diff}</td><td>${g.home != null ? km(g.home) + ' km' : ''}</td><td>${g.n || 'never'}</td><td>${g.stops}</td>` +
+      `<td>${g.diff}</td><td>${g.grt}</td><td>${g.home != null ? km(g.home) + ' km' : ''}</td><td>${g.n || 'never'}</td><td>${g.stops}</td>` +
       `<td class="n" title="${g.r.ctl ? g.label : g.r.n}">${g.r.ctl ? g.label : go(g.r, g.label)}</td></tr>`).join('');
   t.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k;
     likeDir = k === likeKey ? -likeDir : (k === 'e' || k === 'home' ? 1 : -1); likeKey = k; renderLikeTab(); });
