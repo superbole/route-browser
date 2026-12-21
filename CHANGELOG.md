@@ -2,6 +2,16 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-21 — #21 merged: start from home, back to start, swap A and B, last 12 months, a faster map, a calmer banner
+- A to B and Route builder: Start from home. Route builder: Back to start. A to B: Swap A and B (rides the other way).
+- The page opens on the last 12 months (327 of 3,109 rides); All years shows the rest. Route builder and Roads alike use only
+  the rides shown, so All years finds shorter ways: a test round trip was 12.7 km against 19.2 km.
+- Zoom on the full history 2.4 s to 0.4 to 0.7 s, about 0.1 s on 12 months: rides are drawn without the points within 5 m of the line.
+- The red Garmin banner was one 504 at 21:00 with a working key (2026-12-08, 2026-12-20). The token and list calls now retry
+  5 times over about 5 min, and red means a refused or missing key or 3 days without Garmin; shorter is a grey note.
+  Retries tried against a local stand-in; a refresh by hand then fetched 3 rides.
+- On merged `main`: self-test passes (3 new banner assertions), page rebuilt (3109 rides, 25.7 MB), branch deleted, W8 closed.
+
 ### 2026-12-21 — #20 merged and booked; #21 opened: start from home, back to start, last 12 months, a faster map
 - #20 (Gradient column, help for roads never ridden) merged 2026-12-10; its branch deleted, W7 closed.
 - PR #21 (`home-start-faster-map`), from Sheldon planning a ride: Start from home on A to B and Route builder, Back to start

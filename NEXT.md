@@ -6,8 +6,7 @@ Empty: the backlog is empty too.
 
 ## Watching
 
-**W8. Book #21 (start from home, back to start, last 12 months, faster map) once merged** — `Sonnet` · effort `medium` · `HITL/Auto` · added `2026-12-21` · check after `#21 merged`
-   Pull `main`, run `python build_map.py --self-test`, rebuild the page, delete `home-start-faster-map` here and on origin, changelog line. The nightly rebuild runs from whatever branch is checked out here, so stay on the PR branch until it merges.
+Nothing to watch.
 
 ---
 Route browser: your Garmin rides on one local page (repeat routes, repeat places, A to B, route builder).
