@@ -9,7 +9,7 @@ Where the repo has GitHub Issues, `tools/sync_backlog.py` mirrors this file to t
 file is the writer and Issues is the copy that survives a lost machine.
 
 ## B9. Climb and a height profile in the Route builder
-`Opus` · effort `high` · `HITL/Auto` · added `2026-12-21`
+`Opus` · effort `high` · `HITL/Auto` · added `2026-12-21` · issue `#23`
 Show the climb of each way, and a profile of the whole route, while planning. Not needed for the
 saved course: Garmin Connect adds heights itself on import and shows both there (tested
 2026-12-21). Do this only if comparing ways by climb before saving is missed. The rides' own
