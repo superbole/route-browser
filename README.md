@@ -71,9 +71,11 @@ Unregister-ScheduledTask -TaskName "Route browser refresh" -Confirm:$false
 - The map opens on the area within 30 km of home, so a holiday ride, or a watch left recording across a
   flight, does not zoom it out.
   "Started and ended at home" uses your most common start point, worked out in the page each time.
+- The page opens on your last 12 months of rides, so it draws fast. **All years** shows the rest, or set the From date yourself; the
+  Route builder and Roads alike use only the rides shown.
 - Runs start unticked. The filters apply to every tab; a route shows when any of its rides passes them. Leaving a tab puts the map back to all rides
   (the route builder keeps its route). The tab, ticks and sliders are remembered in your browser.
-- In the A to B and Route builder tabs, a click on the map or on a ride drops a point.
+- In the A to B and Route builder tabs, a click on the map or on a ride drops a point. *Start from home* puts the first one at home; in the builder, *Back to start* adds a last one at point 1.
 - Each tab has a blue **How to use** box: click it for the steps. Hover a column heading with a dotted
   underline to see what it means. Ride names open the activity in Garmin Connect.
 

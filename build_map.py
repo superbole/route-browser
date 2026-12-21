@@ -401,7 +401,7 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
   __BANNER__<div class="mute">__UPDATED__</div>
   <div class="row"><span class="mute" id="count"></span> <button id="zoom">Zoom to shown rides</button></div>
   <h2>Filters</h2>
-  <div class="row">From <input type="date" id="from"> to <input type="date" id="to"></div>
+  <div class="row">From <input type="date" id="from"> to <input type="date" id="to"> <button id="allyears" title="Show rides from every year, not only the last 12 months">All years</button></div>
   <div class="row" id="types"></div>
   <div class="row"><label><input type="checkbox" id="home"> Only rides that started and ended at home</label></div>
   <div id="tabs"><button data-t="routes">Routes you repeat</button><button data-t="places">Repeat places</button>
@@ -456,16 +456,17 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
   <table id="spots"></table></div>
   <div id="abbox"><div class="mute">Click the map to drop A, then B; drag them to adjust. Lists every ride that passed A, then B.
     To compare two ways of getting there, also drop C on one way and D on the other: the rides are then split by which they passed.</div><div class="row">
+    <button id="homeA" title="Put A at home: the spot most of your rides start from">Start from home</button>
     <button id="setA">Move A</button><button id="setB">Move B</button><button id="setC">Move C</button><button id="setD">Move D</button><button id="clear">Clear</button>
     <label><input type="checkbox" id="either"> Either direction</label>
   </div>
   <details class="help"><summary>ⓘ How to use A to B</summary><ol>
-    <li>Click the map for A, again for B. Every ride that passed A and then B is listed, with its time between them.</li>
+    <li>Click the map for A, or <i>Start from home</i> to put it there, then click for B. Every ride that passed A and then B is listed, with its time between them.</li>
     <li>Click a row to see that ride and its A-to-B part in orange.</li>
     <li>Two ways to the same place? Click once more for C on one way, and again for D on the other. The rides are split by which way they took, and the table above compares them.</li>
     <li>With a ride picked, <i>Find roads shaped like this stretch</i> looks for other roads with the same hills and flats. Or type a shape, like <i>1500 6</i> for a 1.5 km climb at 6%.</li>
     <li>To search roads you have never ridden, tick <i>Only roads never ridden</i> before you click Find. Either way works: a picked ride or a typed shape.</li>
-  </ol>The radius is how close a ride must pass to a point. Make it bigger if rides you expect are missing.</details>
+  </ol>The radius is how close a ride must pass to a point. Make it bigger if rides you expect are missing, or click <i>All years</i> at the top.</details>
   <div class="row">Radius <input type="range" id="rad" min="30" max="500" step="10" value="100"> <span id="radv">100 m</span></div>
   <div id="summary" class="mute"></div>
   <table id="ways"></table>
@@ -486,11 +487,12 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
     at your average moving time on each piece; up to two other ways are listed if they are not much slower. Click a way to use it;
     hover to see it in orange.</div>
   <details class="help"><summary>ⓘ How to use Route builder</summary><ol>
-    <li>Click the map for point 1, then 2, 3 and so on. Drag a point to move it; a red point found no road you have ridden near it.</li>
+    <li>Click the map for point 1, or <i>Start from home</i> to put it there, then 2, 3 and so on. Drag a point to move it; a red point found no road you have ridden near it.</li>
+    <li><i>Back to start</i> adds a last point at point 1, to plan the way home. Points you click after it carry on from there.</li>
     <li>Each leg shows the fastest way and up to two others. Click a way to use it.</li>
     <li>Roads only count the way you rode them. Tick <i>Use roads both ways</i> if that blocks a route.</li>
-  </ol>The ride types at the top choose the roads: untick mountain biking to plan on the road only.</details>
-  <div class="row"><button id="bundo">Remove last point</button><button id="bclear">Clear</button>
+  </ol>The dates and ride types at the top choose the roads: click <i>All years</i> to use every road you have ridden, untick mountain biking to plan on the road only.</details>
+  <div class="row"><button id="bhome" title="Put point 1 at home, before any points already on the map">Start from home</button><button id="bback" disabled title="Add a last point at point 1, so the route ends where it starts">Back to start</button><button id="bundo">Remove last point</button><button id="bclear">Clear</button>
     <label title="A road you have ridden only one way counts for the other way too, at the same time"><input type="checkbox" id="beither"> Use roads both ways</label></div>
   <div id="btotal"></div><div id="blegs"></div></div>
 </div></div>
@@ -527,7 +529,8 @@ const fmtT = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.
 const link = r => `https://connect.garmin.com/modern/activity/${r.id}`;
 const go = (r, text) => `<a class="go" href="${link(r)}" target="_blank" rel="noopener" title="Open in Garmin Connect">${text}</a>`;
 document.addEventListener('click', e => { if (e.target.closest('a.go')) e.stopPropagation(); }, true);  // open the ride, not the row
-const FAINT = {color: '#7048e8', weight: 2, opacity: 0.35}, HOVER = {color: '#7048e8', weight: 4, opacity: 0.9};
+// smoothFactor and plain joins: a quarter less to draw, and no difference to see on a 2 px line
+const FAINT = {color: '#7048e8', weight: 2, opacity: 0.35, smoothFactor: 2, lineJoin: 'bevel', lineCap: 'butt'}, HOVER = {color: '#7048e8', weight: 4, opacity: 0.9};
 
 // home = the most common start point (~200 m grid), computed here and never written anywhere
 const cells = {};
@@ -540,8 +543,11 @@ RIDES.forEach(r => { const e = r.lat.length - 1;
 
 RIDES.forEach(r => {
   const segs = [[]];  // a watch left recording across a flight jumps continents: split there, no line across the map
-  r.lat.forEach((la, k) => { if (k && dist(r.lat[k - 1], r.lon[k - 1], la, r.lon[k]) > 20000) segs.push([]); segs[segs.length - 1].push([la, r.lon[k]]); });
-  r.line = L.polyline(segs, FAINT)
+  const mx = Math.cos(r.lat[0] * Math.PI / 180) * 111320;
+  r.lat.forEach((la, k) => { const lo = r.lon[k]; if (k && dist(r.lat[k - 1], r.lon[k - 1], la, lo) > 20000) segs.push([]);
+    segs[segs.length - 1].push({x: lo * mx, y: la * 110540, ll: [la, lo]}); });
+  // drawn without the points that lie within 5 m of the line (a sixth is left): every zoom redraws every ride, 2 s with all of them
+  r.line = L.polyline(segs.map(g => L.LineUtil.simplify(g, 5).map(p => p.ll)), FAINT)
     .bindTooltip(`${r.n} · ${r.s.slice(0, 10)}`, {sticky: true})
     .bindPopup(`<b>${r.n}</b><br>${r.s.slice(0, 16)} · ${r.y.replace(/_/g, ' ')}<br>${r.km} km · ${fmtT(r.mv)} moving` +
                `${r.w ? ' · ' + Math.round(r.w) + ' W' : ''}${r.hr ? ' · ' + Math.round(r.hr) + ' bpm' : ''}` +
@@ -564,7 +570,10 @@ const types = [...new Set(RIDES.map(r => r.y))].sort();
 const typeOn = t => kept.types ? kept.types.includes(t) : !t.includes('running');  // a new type not seen before shows unless it is running
 $('types').innerHTML = types.map(t => `<label><input type="checkbox" value="${t}"${typeOn(t) ? ' checked' : ''}> ${t.replace(/_/g, ' ')}</label>`).join(' ');
 const dates = RIDES.map(r => r.s.slice(0, 10)).sort();
-$('from').value = dates[0] || ''; $('to').value = dates[dates.length - 1] || '';
+const last = dates[dates.length - 1] || '', yearAgo = last && new Date(last);  // opens on the 12 months up to the latest ride
+if (last) yearAgo.setUTCFullYear(yearAgo.getUTCFullYear() - 1);
+$('from').value = last && yearAgo.toISOString().slice(0, 10); $('to').value = last;
+$('allyears').onclick = () => { $('from').value = dates[0] || ''; $('to').value = last; refilter(); };
 function visible(all) {  // all: ignore the picked route or place
   const on = new Set([...$('types').querySelectorAll('input:checked')].map(i => i.value));
   const f = $('from').value, t = $('to').value, h = $('home').checked;
@@ -799,6 +808,8 @@ function drop(ll) {  // a click on the map or a ride, in the A to B or builder t
 }
 map.on('click', e => drop(e.latlng));
 ABCD.forEach(w => $('set' + w).onclick = () => { active = active === w ? null : w; showActive(); });
+if (!HOME) $('homeA').style.display = $('bhome').style.display = 'none';
+$('homeA').onclick = () => { place('A', L.latLng(HOME)); active = null; showActive(); update(); };
 $('clear').onclick = () => { A = B = PC = PD = null; ABCD.forEach(w => { pt[w].m.remove(); pt[w].c.remove(); }); update(); };
 $('rad').oninput = () => { $('radv').textContent = $('rad').value + ' m'; ABCD.forEach(w => pt[w].c.setRadius(+$('rad').value)); };
 $('rad').onchange = update;
@@ -889,6 +900,9 @@ const snapPt = ll => { const u = snap(graphNow(), ll, SNAP); return {u, ll: u.le
 const calcLeg = k => { const s = pts[k].u, t = pts[k + 1].u; legs[k] = {opts: s.length && t.length ? ways(G, s, t, 3) : [], pick: 0}; };
 function calcAll() { G = null; pts = pts.map(p => snapPt(p.ll)); legs = []; for (let k = 0; k + 1 < pts.length; k++) calcLeg(k); renderBuild(); }
 function addPt(ll) { pts.push(snapPt([ll.lat, ll.lng])); if (pts.length > 1) calcLeg(pts.length - 2); renderBuild(); }
+$('bhome').onclick = () => { const p = snapPt(HOME); if (pts.length && pts[0].ll + '' === p.ll + '') return;  // already starts there
+  pts.unshift(p); if (pts.length > 1) { legs.unshift(null); calcLeg(0); } renderBuild(); };
+$('bback').onclick = () => { pts.push({...pts[0]}); calcLeg(pts.length - 2); renderBuild(); };
 $('bundo').onclick = () => { pts.pop(); legs.length = Math.max(0, pts.length - 1); renderBuild(); };
 $('bclear').onclick = () => { pts = []; legs = []; renderBuild(); };
 $('beither').onchange = calcAll;
@@ -896,6 +910,7 @@ const km = m => (m / 1000).toFixed(1);
 function renderBuild() {
   if (peek) { peek.remove(); peek = null; }
   bLayer.clearLayers();
+  $('bback').disabled = pts.length < 2 || pts[pts.length - 1].ll + '' === pts[0].ll + '';  // nowhere to come back from
   pts.forEach((p, k) => bLayer.addLayer(mk(String(k + 1), !p.u.length ? '#c92a2a' : '#495057').setLatLng(p.ll).on('dragend', e => {
     const ll = e.target.getLatLng(); pts[k] = snapPt([ll.lat, ll.lng]);
     if (k) calcLeg(k - 1); if (k + 1 < pts.length) calcLeg(k); renderBuild(); })));
