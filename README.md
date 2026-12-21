@@ -138,7 +138,7 @@ With a row picked:
 
 Click the map to drop A, click again for B. Drag either to move it, or press Move A / Move B and click.
 The list shows every ride that came within the radius of A and later of B (tick Either direction to
-include B-then-A, marked ↩). Click a column to sort, click a row to highlight the ride and its A-to-B
+include B-then-A, marked ↩). *Swap A and B* turns the search round. Click a column to sort, click a row to highlight the ride and its A-to-B
 stretch in orange. A search also narrows the map to the rides it found; Clear brings them all back.
 
 **Two ways compared.** After A and B, the next clicks drop C and D (or press Move C / Move D): put C on one way

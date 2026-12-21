@@ -457,12 +457,13 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
   <div id="abbox"><div class="mute">Click the map to drop A, then B; drag them to adjust. Lists every ride that passed A, then B.
     To compare two ways of getting there, also drop C on one way and D on the other: the rides are then split by which they passed.</div><div class="row">
     <button id="homeA" title="Put A at home: the spot most of your rides start from">Start from home</button>
-    <button id="setA">Move A</button><button id="setB">Move B</button><button id="setC">Move C</button><button id="setD">Move D</button><button id="clear">Clear</button>
+    <button id="setA">Move A</button><button id="setB">Move B</button><button id="setC">Move C</button><button id="setD">Move D</button><button id="swap" title="Make the start the end and the end the start, to see the rides that went the other way">Swap A and B</button><button id="clear">Clear</button>
     <label><input type="checkbox" id="either"> Either direction</label>
   </div>
   <details class="help"><summary>ⓘ How to use A to B</summary><ol>
     <li>Click the map for A, or <i>Start from home</i> to put it there, then click for B. Every ride that passed A and then B is listed, with its time between them.</li>
     <li>Click a row to see that ride and its A-to-B part in orange.</li>
+    <li><i>Swap A and B</i> shows the rides that went the other way. <i>Either direction</i> lists both ways together. With only A down, Swap makes it B: <i>Start from home</i>, then Swap, to look at rides back home.</li>
     <li>Two ways to the same place? Click once more for C on one way, and again for D on the other. The rides are split by which way they took, and the table above compares them.</li>
     <li>With a ride picked, <i>Find roads shaped like this stretch</i> looks for other roads with the same hills and flats. Or type a shape, like <i>1500 6</i> for a 1.5 km climb at 6%.</li>
     <li>To search roads you have never ridden, tick <i>Only roads never ridden</i> before you click Find. Either way works: a picked ride or a typed shape.</li>
@@ -810,6 +811,8 @@ map.on('click', e => drop(e.latlng));
 ABCD.forEach(w => $('set' + w).onclick = () => { active = active === w ? null : w; showActive(); });
 if (!HOME) $('homeA').style.display = $('bhome').style.display = 'none';
 $('homeA').onclick = () => { place('A', L.latLng(HOME)); active = null; showActive(); update(); };
+$('swap').onclick = () => { const a = A, b = B; A = B = null; ['A', 'B'].forEach(w => { pt[w].m.remove(); pt[w].c.remove(); });
+  if (b) place('A', L.latLng(b)); if (a) place('B', L.latLng(a)); active = null; showActive(); select(null); update(); };
 $('clear').onclick = () => { A = B = PC = PD = null; ABCD.forEach(w => { pt[w].m.remove(); pt[w].c.remove(); }); update(); };
 $('rad').oninput = () => { $('radv').textContent = $('rad').value + ' m'; ABCD.forEach(w => pt[w].c.setRadius(+$('rad').value)); };
 $('rad').onchange = update;
@@ -963,7 +966,7 @@ function update() {
     }
     vis = results.map(x => x.r);  // a search narrows the map to its matches too
     $('summary').textContent = `${results.length} ride${results.length === 1 ? '' : 's'} went ${either ? 'between A and B' : 'from A to B'}. Clear to see all rides again.`;
-  } else $('summary').textContent = A ? 'Now drop B.' : '';
+  } else $('summary').textContent = A ? 'Now drop B.' : B ? 'Now drop A.' : '';
   const vset = new Set(vis);
   RIDES.forEach(r => { if (vset.has(r)) r.line.addTo(map); else r.line.remove(); });
   shown = vis;
