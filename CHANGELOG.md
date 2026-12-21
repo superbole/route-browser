@@ -2,6 +2,12 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-21 — #20 merged and booked; #21 opened: start from home, back to start, last 12 months, a faster map
+- #20 (Gradient column, help for roads never ridden) merged 2026-12-10; its branch deleted, W7 closed.
+- PR #21 (`home-start-faster-map`), from Sheldon planning a ride: Start from home on A to B and Route builder, Back to start
+  on Route builder, the page opens on the last 12 months (All years shows the rest), and a zoom takes 0.4 to 0.7 s on
+  the full history instead of 2.4 s (about 0.1 s on 12 months). Self-test passes; checked in the page. W8 books it.
+
 ### 2026-12-10 — #20 opened: a Gradient column, and help that points to roads never ridden
 - Sheldon could not find the unridden-road search (it is on A to B, not New spots), then found its places
   "not nearly as steep" as searched for.
