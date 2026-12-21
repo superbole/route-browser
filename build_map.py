@@ -243,7 +243,7 @@ function ways(G, S, T, n) {  // the fastest way, then up to n-1 others: re-run w
   return out;
 }
 // a built route as a Garmin course: its points with whole seconds (at your average times, for the Virtual Partner) and metres.
-// No heights: each piece comes from another ride, and two rides' altimeters can be far apart (p90 of the step where pieces join: 95 m)
+// No heights (Garmin Connect adds its own on import): each piece comes from another ride, and two rides' altimeters can be far apart (p90 of the step where pieces join: 95 m)
 function courseOf(opts) {
   const P = []; let t0 = 0, d = 0;
   for (const o of opts) { o.ll.forEach(([la, lo], i) => { const q = P[P.length - 1], s = q ? dist(q.la, q.lo, la, lo) : 0;

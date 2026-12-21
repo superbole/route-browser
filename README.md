@@ -218,8 +218,10 @@ To ride a route on a Garmin, type a name (up to 15 characters) and save it as a 
 - **For USB (FIT):** plug the device in and copy the file into the `NewFiles` folder in its `Garmin` folder.
 
 Do not import the FIT file into Garmin Connect: since July 2026 riders have reported that courses imported that way open as
-"Invalid course" on the device, while TCX works. The course carries your average times, for the Virtual Partner, but
-no heights and no turn cues.
+"Invalid course" on the device, while TCX works. The files hold your average times, but no
+heights and no turn cues. Garmin Connect adds heights and the climb itself when it imports a course, and replaces the
+times with one steady speed: set the speed you want with its Speed Calculator. A FIT file copied over USB skips all that,
+so it keeps your times and has no heights.
 
 ## Privacy
 
