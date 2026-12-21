@@ -148,10 +148,11 @@ function stretches(r, x, lvl, share, minS, maxS = Infinity) {  // no-stop runs o
   return out;
 }
 // route builder: your rides as a road graph. A node is a ~50 m cell AND a direction of travel (rides within 30 degrees of
-// each other share it); an edge joins two nodes a ride went between, costing your mean moving time over every ride that did.
+// each other share it) AND a line on the ground (within SIDE m to the left or right); an edge joins two nodes a ride went between, costing your mean moving time over every ride that did.
 // So a leg can join pieces of different rides, but turns only where a ride turned: a bridge over a road you also rode, or
 // the other carriageway, shares the cell but not the direction, so it is never a junction.
-// ponytail: two roads side by side in one cell going the same way (a slip road) still join; finer cells if that bites
+// ponytail: two roads going the same way under SIDE m apart (a cycle lane, a slip road's start) still join; GPS cannot tell them apart
+const SIDE = 10;
 const ckey = (a, b) => (a + 4e5) * 2e6 + b + 8e5;  // cell indexes at 1/2000 degree, packed into one number
 const turn = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);  // degrees between two headings
 function heads(r) {  // direction of travel at each point, from about 20 m back to 20 m ahead
@@ -166,22 +167,26 @@ function heads(r) {  // direction of travel at each point, from about 20 m back 
 const flip = r => { const T = r.tt[r.tt.length - 1], D = r.dd[r.dd.length - 1];  // the same ride, ridden backwards
   return {lat: [...r.lat].reverse(), lon: [...r.lon].reverse(), tt: r.tt.map(t => T - t).reverse(), dd: r.dd.map(d => D - d).reverse()}; };
 function graph(rides, either) {
-  const id = new Map(), la = [], lo = [], hd = [], cnt = [], adj = [];
-  const add = (u, v, s, m) => { const e = adj[u].get(v); if (e) { e[0] += s; e[1]++; } else adj[u].set(v, [s, 1, m]); };
-  const node = (key, h) => { let c = id.get(key); if (!c) id.set(key, c = []);
-    for (const u of c) if (turn(hd[u], h) <= 30) return u;
-    const u = la.length; c.push(u); la.push(0); lo.push(0); hd.push(h); cnt.push(0); adj.push(new Map()); return u; };
+  const id = new Map(), la = [], lo = [], hd = [], a0 = [], o0 = [], cnt = [], adj = [];
+  // an edge: total moving time, rides, metres, and the first ride's own points i..j, which is what gets drawn
+  const add = (u, v, s, m, r, i, j) => { const e = adj[u].get(v); if (e) { e[0] += s; e[1]++; } else adj[u].set(v, [s, 1, m, r, i, j]); };
+  const node = (key, h, a, o) => { let c = id.get(key), best = -1, near = SIDE; if (!c) id.set(key, c = []);
+    for (const u of c) if (turn(hd[u], h) <= 30) { const t = hd[u] * Math.PI / 180;  // metres to the side of the line u was first ridden on
+      const off = Math.abs((o - o0[u]) * Math.cos(a * Math.PI / 180) * 111320 * Math.cos(t) - (a - a0[u]) * 110540 * Math.sin(t));
+      if (off <= near) { near = off; best = u; } }
+    if (best >= 0) return best;
+    const u = la.length; c.push(u); la.push(0); lo.push(0); hd.push(h); a0.push(a); o0.push(o); cnt.push(0); adj.push(new Map()); return u; };
   for (const r of either ? rides.flatMap(r => [r, flip(r)]) : rides) {
     const h = heads(r);
-    let prev = -1, pk = -1, u = -1, s0 = 0, m0 = 0, mv = 0;
+    let prev = -1, pk = -1, u = -1, s0 = 0, m0 = 0, k0 = 0, mv = 0;
     for (let k = 0; k < r.lat.length; k++) {
       if (k) { const dt = r.tt[k] - r.tt[k - 1]; if (dt <= 30) mv += dt;  // moving time: gaps over 30 s are stops
         if (dist(r.lat[k - 1], r.lon[k - 1], r.lat[k], r.lon[k]) > 500) prev = pk = -1; }  // a GPS jump: no edge across it
       const key = ckey(Math.round(r.lat[k] * 2000), Math.round(r.lon[k] * 2000));
       if (key !== pk) {  // entered a new cell: the edge costs the time and distance since entering the last one
-        u = node(key, h[k]); pk = key;
-        if (prev >= 0 && prev !== u) add(prev, u, mv - s0, r.dd[k] - m0);
-        prev = u; s0 = mv; m0 = r.dd[k];
+        u = node(key, h[k], r.lat[k], r.lon[k]); pk = key;
+        if (prev >= 0 && prev !== u) add(prev, u, mv - s0, r.dd[k] - m0, r, k0, k);
+        prev = u; s0 = mv; m0 = r.dd[k]; k0 = k;
       }
       la[u] += r.lat[k]; lo[u] += r.lon[k]; cnt[u]++;
     }
@@ -227,11 +232,13 @@ function ways(G, S, T, n) {  // the fastest way, then up to n-1 others: re-run w
     const p = fastest(G, S, T, pen);
     if (!p) break;
     let mov = 0, m = 0;
+    const at = u => [G.la[u], G.lo[u]], ll = [at(p[0])];  // drawn along the rides' own points, not from cell to cell
     for (let i = 1; i < p.length; i++) { const e = G.adj[p[i - 1]].get(p[i]), key = p[i - 1] * N + p[i];
+      for (let q = e[4] + 1; q <= e[5]; q++) ll.push([e[3].lat[q], e[3].lon[q]]);
       mov += e[0] / e[1]; m += e[2]; pen.set(key, (pen.get(key) || 1) * 1.5); }
     if (out.length && mov > 1.5 * out[0].mov) continue;  // ponytail: half as slow again is a detour, not a choice
     if (out.every(o => { let c = 0; p.forEach(u => c += o.set.has(u)); return c / p.length < .7; }))
-      out.push({mov, m, set: new Set(p), ll: p.map(u => [G.la[u], G.lo[u]])});
+      out.push({mov, m, set: new Set(p), ll: [...ll, at(p[p.length - 1])]});
   }
   return out;
 }
@@ -515,7 +522,7 @@ let tab = BOX[kept.tab] ? kept.tab : 'routes';
 KEEP.forEach(id => { if (id in kept) { const e = $(id); if (e.type === 'checkbox') e.checked = kept[id]; else e.value = kept[id]; } });
 function keep() {
   const o = Object.fromEntries(KEEP.map(id => { const e = $(id); return [id, e.type === 'checkbox' ? e.checked : e.value]; }));
-  o.types = [...$('types').querySelectorAll('input')].filter(i => i.checked).map(i => i.value); o.tab = tab;
+  o.types = [...$('types').querySelectorAll('input')].filter(i => i.checked).map(i => i.value); o.tab = tab; o.base = base;
   try { localStorage.setItem('route-browser-ui', JSON.stringify(o)); } catch (e) {}
 }
 document.addEventListener('change', keep);
@@ -523,8 +530,13 @@ RIDES.forEach(decode); ROADS.forEach(decode);
 if (ROADS.length) $('unrow').style.display = '';
 const map = L.map('map', {preferCanvas: true});
 // Esri: a double-clicked routes.html sends no Referer, and OSM's own tiles then get blocked; CARTO wants a key
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-  {maxZoom: 19, attribution: 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'}).addTo(map);
+const esri = (name, by) => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${name}/MapServer/tile/{z}/{y}/{x}`,
+  {maxZoom: 19, attribution: 'Tiles &copy; Esri, ' + by});
+const BASES = {Map: esri('World_Street_Map', 'HERE, Garmin, &copy; OpenStreetMap contributors'),
+               Aerial: esri('World_Imagery', 'Maxar, Earthstar Geographics, and the GIS User Community')};
+let base = BASES[kept.base] ? kept.base : 'Map';
+BASES[base].addTo(map); L.control.layers(BASES, null, {collapsed: false}).addTo(map);
+map.on('baselayerchange', e => { base = e.name; keep(); });
 const fmtT = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
   return h ? `${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}` : `${m}:${String(x).padStart(2,'0')}`; };
 const link = r => `https://connect.garmin.com/modern/activity/${r.id}`;
@@ -1061,11 +1073,12 @@ def self_test():
                ride("loop", up + up[::-1] + up)]                                  # A, B, A, B: shortest A->B wins
     # route builder: no single ride goes from (0, 0) to (0.01, 0.01). 'n' goes north and 'e' east (10 s a point), straight
     # across each other at (0.01, 0); 't' turned there from n onto e. 'slow' goes east, then north (14 s a point); 'far' goes
-    # 5 km round (over 1.5x as slow: a detour, not listed). 'up' and 'down' are the two carriageways of a road 49 m apart.
+    # 5 km round (over 1.5x as slow: a detour, not listed). 'up' and 'down' are the two carriageways of a road 49 m apart;
+    # 'side' is another road going the same way as 'up', 30 m east of it and in the same cells.
     k11, k13 = [k / 1000 for k in range(11)], [k / 1000 for k in range(-2, 11)]
     roads = [ride("n", [k / 1000 for k in range(13)]), ride("e", [0.01] * 13, k13),
              ride("t", [0.008, 0.009, 0.01, 0.01, 0.01], [0, 0, 0, 0.001, 0.002]),
-             ride("up", k11, 0.02978), ride("down", k11[::-1], 0.03022),
+             ride("up", k11, 0.02978), ride("down", k11[::-1], 0.03022), ride("side", k11, 0.03005),
              ride("slow", [0.0] * 11 + k11[1:], k11 + [0.01] * 10, 14),
              ride("far", [-k / 1000 for k in range(11)] + [-0.01] * 20 + [-0.01 + k / 1000 for k in range(1, 21)] + [0.01] * 10,
                   [0.0] * 11 + [k / 1000 for k in range(1, 21)] + [0.02] * 20 + [0.02 - k / 1000 for k in range(1, 11)])]
@@ -1134,7 +1147,7 @@ console.log('matcher OK: 11 assertions');
 const RD = %s.map(decode), G = graph(RD, false), P1 = snap(G, [0.0002, 0.0001], 300), P2 = snap(G, [0.01, 0.0098], 300);
 assert(snap(G, [0.005, 0.005], 300).length === 0, 'nothing ridden within 300 m of the middle');
 const W = ways(G, P1, P2, 3), sum = W.map(w => [w.mov, Math.round(w.m)]);
-assert(W.length === 2 && W[0].mov === 200 && Math.abs(W[0].m - 2220) < 20 && W[0].ll[11][0] > 0.0099 && W[1].mov === 280,
+assert(W.length === 2 && W[0].mov === 200 && Math.abs(W[0].m - 2220) < 20 && W[0].ll.some(p => p[0] > 0.0099 && p[1] < 0.0001) && W[1].mov === 280,
        'north then east (three rides joined), then east then north; the 5 km detour is left out ' + JSON.stringify(sum));
 assert(ways(G, P2, P1, 3).length === 0, 'roads ridden one way are not routed the other way');
 const GE = graph(RD, true);
@@ -1143,8 +1156,11 @@ const GB = graph(RD.filter(r => r.id !== 't'), false), WB = ways(GB, snap(GB, [0
 assert(WB.length === 1 && WB[0].mov === 280, 'a crossing nobody turned at is a bridge, not a junction ' + JSON.stringify(WB.map(w => w.mov)));
 const UP = snap(G, [0.001, 0.02978], 300);
 assert(ways(G, UP, snap(G, [0.005, 0.03022], 300), 3).length === 0, 'no U-turn onto the other carriageway');
-assert(ways(G, UP, snap(G, [0.005, 0.02978], 300), 3)[0].mov === 40, 'but on along the same one');
-console.log('route builder OK: 7 assertions');
+const ON = ways(G, UP, snap(G, [0.005, 0.02978], 300), 3)[0];
+assert(ON.mov === 40, 'but on along the same one');
+assert(ON.ll.every(p => Math.abs(p[1] - 0.02978) < 1e-6), 'drawn on the road ridden, not between it and the one beside it');
+assert(ways(G, UP, snap(G, [0.005, 0.03008], 300), 3).length === 0, 'no hop onto a road beside it going the same way');
+console.log('route builder OK: 9 assertions');
 const LK = %s.map(decode), lk = id => LK.find(r => r.id === id);
 const res = alike(LK, lk('ref'), 20, 80), at = id => res.findIndex(g => g.r.id === id);
 assert(at('ref') < 0 && res.length, 'the marked stretch is left out of its own results ' + JSON.stringify(res.map(g => [g.r.id, g.e])));

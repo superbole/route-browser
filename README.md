@@ -74,6 +74,7 @@ Unregister-ScheduledTask -TaskName "Route browser refresh" -Confirm:$false
   "Started and ended at home" uses your most common start point, worked out in the page each time.
 - The page opens on your last 12 months of rides, so it draws fast. **All years** shows the rest, or set the From date yourself; the
   Route builder and Roads alike use only the rides shown.
+- **Map** / **Aerial** at the top right of the map switches the backdrop to aerial photos (Esri's, free, no key); the page remembers it.
 - Runs start unticked. The filters apply to every tab; a route shows when any of its rides passes them. Leaving a tab puts the map back to all rides
   (the route builder keeps its route). The tab, ticks and sliders are remembered in your browser.
 - In the A to B and Route builder tabs, a click on the map or on a ride drops a point. *Start from home* puts the first one at home; in the builder, *Back to start* adds a last one at point 1.
@@ -195,7 +196,8 @@ Click the map to drop point 1, then 2, 3 and so on. Each point snaps to the near
 ridden (within 300 m; a red point found none), and you can drag it. Each leg takes the fastest way
 between its two points along roads you have ridden, joining pieces of different rides, timed at your
 average moving time on each ~50 m piece. It turns only where one of your rides turned, so it never
-drops off a bridge onto the road below or crosses to the other side of a dual carriageway. Up to two
+drops off a bridge onto the road below, crosses to the other side of a dual carriageway, or hops to
+a road beside it. The line follows the points of a ride that did each piece. Up to two
 other ways are listed when they differ enough and are less than half as slow again; click one to use
 it, hover to see it in orange. The total adds up the ways you picked. Roads count only in the direction you rode them; tick Use roads both ways to drop that
 (the time is the one for the way you rode). The filters choose which rides make up the roads: untick
