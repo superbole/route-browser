@@ -2,11 +2,12 @@
 
 ## Queue
 
-Empty: the backlog is empty too.
+Empty. The backlog holds only B9 (climb in the Route builder), to do if it is missed.
 
 ## Watching
 
-Nothing to watch.
+**W9. Does a saved course open on the Garmin** — `Sonnet` · effort `medium` · `HITL/Auto` · added `2026-12-21` · check after `2026-12-28`
+Brief: [briefs/course-on-device.md](briefs/course-on-device.md)
 
 ---
 Route browser: your Garmin rides on one local page (repeat routes, repeat places, A to B, route builder).

@@ -2,6 +2,18 @@
 
 Newest first. What shipped and when; why it is like this is in [docs/decisions.md](docs/decisions.md).
 
+### 2026-12-21 — #22 merged: the route builder stays on roads ridden, edits like a route planner, and saves Garmin courses
+- Reported: a route jumped over a railway. Rides close to each other shared a graph node; a node now also splits by 10 m sideways.
+- Reported: points added after Back to start went out through the start, and points could not be removed. Back to start is now a
+  loop switch; points can be moved, removed, reordered and dragged in from the line, with Undo for every change.
+- Aerial photos as a second backdrop (Esri, no key).
+- Save as a Garmin course: TCX for Garmin Connect, FIT for USB. Tested: the TCX imported into Garmin Connect with the right line and
+  distance; Connect added its own heights and replaced the average times with one steady speed. Not tested: opening it on a
+  device (W9), and FIT over USB.
+- Found while checking a course: a stretch ridden with the watch paused cost no time, so routes cut straight across it. No longer used.
+- Climb and a height profile on the page itself: put off as B9, because Garmin Connect shows both on import.
+- On merged `main`: self-test passes, page rebuilt (3109 rides, 25.7 MB), branch deleted.
+
 ### 2026-12-21 — #21 merged: start from home, back to start, swap A and B, last 12 months, a faster map, a calmer banner
 - A to B and Route builder: Start from home. Route builder: Back to start. A to B: Swap A and B (rides the other way).
 - The page opens on the last 12 months (327 of 3,109 rides); All years shows the rest. Route builder and Roads alike use only
