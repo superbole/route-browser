@@ -55,8 +55,9 @@ $a = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -Ex
 If the computer is off or asleep at 21:00, it runs when it next wakes, on battery too (Windows holds
 scheduled tasks on battery unless told otherwise). A key saved after you logged in is picked up
 without logging out. The top of the page says when
-it was last built and the date of your latest ride. If Garmin refuses the key, the page shows a red
-banner until a fetch works again. The last run's output is in `.route-browser\refresh.log`.
+it was last built and the date of your latest ride. If Garmin does not answer, the run tries again for about
+5 minutes; if that fails too, a small grey note says so and the next run tries again. A red banner means
+you have to do something: Garmin refused the key, or nothing has come through for 3 days. The last run's output is in `.route-browser\refresh.log`.
 
 To run it now: `.\refresh.ps1`. To remove the nightly run:
 
@@ -71,9 +72,11 @@ Unregister-ScheduledTask -TaskName "Route browser refresh" -Confirm:$false
 - The map opens on the area within 30 km of home, so a holiday ride, or a watch left recording across a
   flight, does not zoom it out.
   "Started and ended at home" uses your most common start point, worked out in the page each time.
+- The page opens on your last 12 months of rides, so it draws fast. **All years** shows the rest, or set the From date yourself; the
+  Route builder and Roads alike use only the rides shown.
 - Runs start unticked. The filters apply to every tab; a route shows when any of its rides passes them. Leaving a tab puts the map back to all rides
   (the route builder keeps its route). The tab, ticks and sliders are remembered in your browser.
-- In the A to B and Route builder tabs, a click on the map or on a ride drops a point.
+- In the A to B and Route builder tabs, a click on the map or on a ride drops a point. *Start from home* puts the first one at home; in the builder, *Back to start* adds a last one at point 1.
 - Each tab has a blue **How to use** box: click it for the steps. Hover a column heading with a dotted
   underline to see what it means. Ride names open the activity in Garmin Connect.
 
@@ -135,7 +138,7 @@ With a row picked:
 
 Click the map to drop A, click again for B. Drag either to move it, or press Move A / Move B and click.
 The list shows every ride that came within the radius of A and later of B (tick Either direction to
-include B-then-A, marked ↩). Click a column to sort, click a row to highlight the ride and its A-to-B
+include B-then-A, marked ↩). *Swap A and B* turns the search round. Click a column to sort, click a row to highlight the ride and its A-to-B
 stretch in orange. A search also narrows the map to the rides it found; Clear brings them all back.
 
 **Two ways compared.** After A and B, the next clicks drop C and D (or press Move C / Move D): put C on one way
