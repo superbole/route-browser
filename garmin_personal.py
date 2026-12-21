@@ -5,6 +5,8 @@ go slowly and cache.
 """
 import os
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util import Retry
 
 BASE = os.environ.get("GARMIN_PERSONAL_API_BASE_URL", "https://personal.connectapi.garmin.com").rstrip("/")
 TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
@@ -27,14 +29,18 @@ def _api_key():
 
 class Garmin:
     def __init__(self):
-        r = requests.post(BASE + TOKEN_PATH, headers={"Authorization": f"ApiKey {_api_key()}"}, timeout=30)
+        self.s = requests.Session()
+        # Garmin's gateway times out now and then (504), and a laptop just woken has no network yet: 5 more tries over about 5 min
+        self.s.mount(BASE, HTTPAdapter(max_retries=Retry(total=5, backoff_factor=15, status_forcelist=(429, 500, 502, 503, 504),
+                                                         allowed_methods=None, raise_on_status=False)))
+        self.s.mount(BASE + "/download-service/", HTTPAdapter())  # one try each: fetch.py retries a failed download on its next run
+        r = self.s.post(BASE + TOKEN_PATH, headers={"Authorization": f"ApiKey {_api_key()}"}, timeout=30)
         if r.status_code in (401, 403):
             raise SystemExit(f"Garmin refused the key ({r.status_code}): it may have expired. "
                              "Make a new one: README.md, The Garmin key.")
         r.raise_for_status()
         body = r.json() if "json" in r.headers.get("Content-Type", "") else {}
         token = body.get("access_token") or body.get("accessToken") or body.get("token") or r.text.strip()
-        self.s = requests.Session()
         self.s.headers["Authorization"] = f"Bearer {token}"
 
     def get(self, path, accept="application/json", **params):

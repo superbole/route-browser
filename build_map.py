@@ -1013,6 +1013,18 @@ update();
 """
 
 
+def banner(st, now):
+    """The last fetch's outcome for the top of the page: red only when the user has to act (the key), or after 3 days without Garmin."""
+    if st.get("ok", True):
+        return ""
+    since, msg = st.get("since", st["when"]), html.escape(st["msg"].rstrip("."))
+    if not st.get("key") and (now - dt.datetime.strptime(since, "%Y-%m-%d %H:%M")).days < 3:
+        return (f'<div class="mute" title="{msg}">Garmin did not answer on {html.escape(st["when"])}, so the newest rides may be missing. '
+                'The next refresh tries again; nothing to do.</div>')
+    return ('<div style="background:#c92a2a;color:#fff;padding:6px 9px;border-radius:6px;margin-bottom:6px">'
+            f'No new rides from Garmin since {html.escape(since)}: {msg}.</div>')
+
+
 def build():
     recs = [json.loads(p.read_text()) for p in sorted(CACHE.glob("*.json"))]
     rides = sorted((encode(r) for r in recs if r["track"]["lat"]), key=lambda r: r["s"])
@@ -1022,12 +1034,8 @@ def build():
     roads = json.loads(ROADS.read_text(encoding="utf-8")) if ROADS.exists() else []  # roads.py: roads never ridden
     latest = max((r["s"][:10] for r in rides), default="none")
     updated = f"Updated {dt.datetime.now():%Y-%m-%d %H:%M}. Latest ride {latest}."
-    banner = "" if st.get("ok", True) else (
-        '<div style="background:#c92a2a;color:#fff;padding:6px 9px;border-radius:6px;margin-bottom:6px">'
-        f'The last Garmin fetch failed ({html.escape(st["when"])}): {html.escape(st["msg"].rstrip("."))}. New rides are missing. '
-        'If the key was refused, make a new one (README: The Garmin key).</div>')
     page = (PAGE.replace("LEAFLET", LEAFLET).replace("__MATCHER__", MATCHER_JS)
-            .replace("__BANNER__", banner).replace("__UPDATED__", updated)
+            .replace("__BANNER__", banner(st, dt.datetime.now())).replace("__UPDATED__", updated)
             .replace("__DATA__", base64.b64encode(gzip.compress(json.dumps(
                 {"rides": rides, "routes": rts, "places": pls, "roads": roads}, separators=(",", ":")).encode(), 9, mtime=0)).decode()))
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -1089,6 +1097,12 @@ def self_test():
     assert rd.pieces([False] * 20 + [True] * 4 + [False] * 20 + [True] * 10 + [False] * 5) == [(0, 44)], \
         "a 100 m ridden crossing stays in; a 250 m ridden stretch cuts it, and the 125 m left after is too short"
     print("roads never ridden OK: 3 assertions")
+    now, down = dt.datetime(2026, 1, 5, 21, 5), {"ok": False, "when": "2026-01-05 21:00", "since": "2026-01-04 21:00", "msg": "504"}
+    red = lambda **k: "#c92a2a" in banner({**down, **k}, now)  # noqa: E731
+    assert banner({"ok": True}, now) == "" and banner({}, now) == "", "a fetch that worked says nothing"
+    assert not red() and "did not answer" in banner(down, now), "Garmin down for a day is a quiet note"
+    assert red(since="2026-01-02 21:00") and red(key=True), "3 days down, or a refused key, is a red banner"
+    print("fetch banner OK: 3 assertions")
     assert "al" in ride("good", line(0, 100), 0.6, 4, [1000.0 + k for k in range(100)]), "a steady 45 m/km climb keeps its heights"
     assert "al" not in ride("drift", line(0, 100), 0.6, 4, [1000.0 + 4 * k for k in range(100)]), "a ride drifting 180 m/km loses them"
     js = MATCHER_JS + """

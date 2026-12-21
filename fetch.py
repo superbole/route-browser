@@ -191,7 +191,10 @@ def run():
         main()
     except BaseException as e:  # SystemExit from a refused key included
         if not (isinstance(e, SystemExit) and e.code in (0, None)):
-            STATUS.write_text(json.dumps({"ok": False, "when": when, "msg": str(e) or type(e).__name__}))
+            prev = json.loads(STATUS.read_text()) if STATUS.exists() else {"ok": True}
+            STATUS.write_text(json.dumps({"ok": False, "when": when, "since": when if prev["ok"] else prev.get("since", prev["when"]),
+                                          "key": isinstance(e, SystemExit) and isinstance(e.code, str),  # needs the user: refused or not set
+                                          "msg": str(e) or type(e).__name__}))
         raise
     STATUS.write_text(json.dumps({"ok": True, "when": when}))
 

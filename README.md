@@ -55,8 +55,9 @@ $a = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -Ex
 If the computer is off or asleep at 21:00, it runs when it next wakes, on battery too (Windows holds
 scheduled tasks on battery unless told otherwise). A key saved after you logged in is picked up
 without logging out. The top of the page says when
-it was last built and the date of your latest ride. If Garmin refuses the key, the page shows a red
-banner until a fetch works again. The last run's output is in `.route-browser\refresh.log`.
+it was last built and the date of your latest ride. If Garmin does not answer, the run tries again for about
+5 minutes; if that fails too, a small grey note says so and the next run tries again. A red banner means
+you have to do something: Garmin refused the key, or nothing has come through for 3 days. The last run's output is in `.route-browser\refresh.log`.
 
 To run it now: `.\refresh.ps1`. To remove the nightly run:
 
