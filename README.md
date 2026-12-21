@@ -211,6 +211,16 @@ it, hover to see it in orange. The total adds up the ways you picked. Roads coun
 (the time is the one for the way you rode). The filters choose which rides make up the roads: untick
 mountain biking to plan on the road only.
 
+To ride a route on a Garmin, type a name (up to 15 characters) and save it as a course, one of two ways:
+
+- **For Garmin Connect (TCX):** on Garmin Connect's website go to Training & Planning, Courses, Import, pick
+  the file, then send the course to your device.
+- **For USB (FIT):** plug the device in and copy the file into the `NewFiles` folder in its `Garmin` folder.
+
+Do not import the FIT file into Garmin Connect: since July 2026 riders have reported that courses imported that way open as
+"Invalid course" on the device, while TCX works. The course carries your average times, for the Virtual Partner, but
+no heights and no turn cues.
+
 ## Privacy
 
 Every track starts at your home. Everything the tool downloads or builds lives in your `.route-browser`

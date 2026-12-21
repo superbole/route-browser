@@ -180,8 +180,8 @@ function graph(rides, either) {
     const h = heads(r);
     let prev = -1, pk = -1, u = -1, s0 = 0, m0 = 0, k0 = 0, mv = 0;
     for (let k = 0; k < r.lat.length; k++) {
-      if (k) { const dt = r.tt[k] - r.tt[k - 1]; if (dt <= 30) mv += dt;  // moving time: gaps over 30 s are stops
-        if (dist(r.lat[k - 1], r.lon[k - 1], r.lat[k], r.lon[k]) > 500) prev = pk = -1; }  // a GPS jump: no edge across it
+      if (k) { const dt = r.tt[k] - r.tt[k - 1], m = dist(r.lat[k - 1], r.lon[k - 1], r.lat[k], r.lon[k]); if (dt <= 30) mv += dt;  // moving time: gaps over 30 s are stops
+        if (m > 500 || dt > 30 && m > 60) prev = pk = -1; }  // a GPS jump, or moved on with the watch paused: no edge across it (it would cost no time)
       const key = ckey(Math.round(r.lat[k] * 2000), Math.round(r.lon[k] * 2000));
       if (key !== pk) {  // entered a new cell: the edge costs the time and distance since entering the last one
         u = node(key, h[k], r.lat[k], r.lon[k]); pk = key;
@@ -232,15 +232,52 @@ function ways(G, S, T, n) {  // the fastest way, then up to n-1 others: re-run w
     const p = fastest(G, S, T, pen);
     if (!p) break;
     let mov = 0, m = 0;
-    const at = u => [G.la[u], G.lo[u]], ll = [at(p[0])];  // drawn along the rides' own points, not from cell to cell
+    const at = u => [G.la[u], G.lo[u]], ll = [at(p[0])], ts = [0];  // ts: seconds at each point. Drawn along the rides' own points, not from cell to cell
     for (let i = 1; i < p.length; i++) { const e = G.adj[p[i - 1]].get(p[i]), key = p[i - 1] * N + p[i];
-      for (let q = e[4] + 1; q <= e[5]; q++) ll.push([e[3].lat[q], e[3].lon[q]]);
+      for (let q = e[4] + 1; q <= e[5]; q++) { ll.push([e[3].lat[q], e[3].lon[q]]); ts.push(mov + e[0] / e[1] * (q - e[4]) / (e[5] - e[4])); }
       mov += e[0] / e[1]; m += e[2]; pen.set(key, (pen.get(key) || 1) * 1.5); }
     if (out.length && mov > 1.5 * out[0].mov) continue;  // ponytail: half as slow again is a detour, not a choice
     if (out.every(o => { let c = 0; p.forEach(u => c += o.set.has(u)); return c / p.length < .7; }))
-      out.push({mov, m, set: new Set(p), ll: [...ll, at(p[p.length - 1])]});
+      out.push({mov, m, set: new Set(p), ll: [...ll, at(p[p.length - 1])], ts: [...ts, mov]});
   }
   return out;
+}
+// a built route as a Garmin course: its points with whole seconds (at your average times, for the Virtual Partner) and metres.
+// No heights: each piece comes from another ride, and two rides' altimeters can be far apart (p90 of the step where pieces join: 95 m)
+function courseOf(opts) {
+  const P = []; let t0 = 0, d = 0;
+  for (const o of opts) { o.ll.forEach(([la, lo], i) => { const q = P[P.length - 1], s = q ? dist(q.la, q.lo, la, lo) : 0;
+      if (q && s < 1) return;
+      d += s; P.push({la, lo, d, t: Math.max(Math.round(t0 + o.ts[i]), q ? q.t + 1 : 0)}); }); t0 += o.mov; }
+  return P;
+}
+function tcxCourse(name, P, at) {  // at: ms since 1970, the made-up start
+  const e = P[P.length - 1], pos = (n, p) => `<${n}><LatitudeDegrees>${p.la.toFixed(6)}</LatitudeDegrees><LongitudeDegrees>${p.lo.toFixed(6)}</LongitudeDegrees></${n}>`;
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Courses><Course>' +
+    `<Name>${name.replace(/[<>&]/g, c => `&#${c.charCodeAt(0)};`)}</Name><Lap><TotalTimeSeconds>${e.t}</TotalTimeSeconds><DistanceMeters>${e.d.toFixed(1)}</DistanceMeters>` +
+    pos('BeginPosition', P[0]) + pos('EndPosition', e) + '<Intensity>Active</Intensity></Lap><Track>' +
+    P.map(p => `<Trackpoint><Time>${new Date(at + p.t * 1000).toISOString()}</Time>${pos('Position', p)}<DistanceMeters>${p.d.toFixed(1)}</DistanceMeters></Trackpoint>`).join('\n') +
+    '</Track></Course></Courses></TrainingCenterDatabase>';
+}
+function fitCourse(name, P, at) {  // developer.garmin.com/fit/file-types/course: file id, course, lap, timer start, records, timer stop
+  const out = [], put = (v, n) => { for (let k = 0; k < n; k++) out.push(v >> 8 * k & 255); };  // little-endian
+  const crc = b => b.reduce((c, x) => { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? c >> 1 ^ 0xA001 : c >> 1; return c; }, 0);
+  const ENUM = [1, 0], U16 = [2, 0x84], U32 = [4, 0x86], S32 = [4, 0x85], U32Z = [4, 0x8C], text = [...new TextEncoder().encode(name), 0];
+  const def = (loc, global, fs) => { out.push(0x40 | loc, 0, 0); put(global, 2); out.push(fs.length); fs.forEach(([n, [size, type]]) => out.push(n, size, type));
+    return (...v) => { out.push(loc); fs.forEach(([, [size]], k) => Array.isArray(v[k]) ? out.push(...v[k]) : put(v[k], size)); }; };
+  const t = Math.round(at / 1000) - 631065600, semi = x => Math.round(x * 2 ** 31 / 180), e = P[P.length - 1];  // FIT counts from 1989-12-31
+  def(0, 0, [[0, ENUM], [1, U16], [2, U16], [4, U32], [3, U32Z]])(6, 255, 0, t, t);
+  def(1, 31, [[5, [text.length, 7]], [4, ENUM]])(text, 2);
+  def(2, 19, [[253, U32], [2, U32], [7, U32], [8, U32], [3, S32], [4, S32], [5, S32], [6, S32], [9, U32]])(
+    t + e.t, t, e.t * 1000, e.t * 1000, semi(P[0].la), semi(P[0].lo), semi(e.la), semi(e.lo), Math.round(e.d * 100));
+  const event = def(3, 21, [[253, U32], [0, ENUM], [1, ENUM]]);
+  event(t, 0, 0);
+  const rec = def(4, 20, [[253, U32], [0, S32], [1, S32], [5, U32]]);
+  P.forEach(p => rec(t + p.t, semi(p.la), semi(p.lo), Math.round(p.d * 100)));
+  event(t + e.t, 0, 9);
+  const data = out.splice(0); out.push(14, 0x10); put(2132, 2); put(data.length, 4); out.push(46, 70, 73, 84); put(crc(out), 2);  // '.FIT'
+  const all = out.concat(data), c = crc(all);
+  return Uint8Array.from([...all, c & 255, c >> 8]);
 }
 function linkLegs(pts, loop, old, calc) {  // the legs joining pts in order (and back to the first in a loop); a leg whose ends did not change is kept
   const n = pts.length;
@@ -509,11 +546,15 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
     <li><i>Back to start</i> makes it a loop: the way home from the last point. Points you click after that go in before the way home. Click it again to undo the loop.</li>
     <li><i>Undo</i> (or Ctrl+Z) takes back the last change, <i>Clear</i> included. <i>Reverse</i> plans it the other way round.</li>
     <li>Each leg shows the fastest way and up to two others. Click a way to use it.</li>
+    <li>To ride it on a Garmin: <i>For Garmin Connect (TCX)</i>, then on Garmin Connect's website Training &amp; Planning, Courses, Import that file and send it to your device. Or plug the device in and copy the <i>For USB (FIT)</i> file into the NewFiles folder in its Garmin folder.</li>
     <li>Roads only count the way you rode them. Tick <i>Use roads both ways</i> if that blocks a route.</li>
   </ol>The dates and ride types at the top choose the roads: click <i>All years</i> to use every road you have ridden, untick mountain biking to plan on the road only.</details>
   <div class="row"><button id="bhome" title="Put point 1 at home, before any points already on the map">Start from home</button><button id="bback" disabled title="Make it a loop that ends at point 1; click again to undo the loop">Back to start</button><button id="brev" disabled title="The same points the other way round">Reverse</button><button id="bundo" disabled title="Take back the last change (Ctrl+Z)">Undo</button><button id="bclear">Clear</button>
     <label title="A road you have ridden only one way counts for the other way too, at the same time"><input type="checkbox" id="beither"> Use roads both ways</label></div>
-  <div id="bpts"></div><div id="btotal"></div><div id="blegs"></div></div>
+  <div id="bpts"></div><div id="btotal"></div>
+  <div class="row" id="bsave" style="display:none">Garmin course <input id="bname" maxlength="15" placeholder="Name" style="width:110px">
+    <button id="btcx" title="For Garmin Connect on the web: Training &amp; Planning, Courses, Import. Then send it to your device">For Garmin Connect (TCX)</button>
+    <button id="bfit" title="Plug the device in and copy the file into the NewFiles folder in its Garmin folder">For USB (FIT)</button></div><div id="blegs"></div></div>
 </div></div>
 <script>const DATA = "__DATA__";</script>
 <script>
@@ -954,6 +995,12 @@ $('bclear').onclick = () => { if (pts.length) edit(() => pts = []); };
 document.addEventListener('keydown', e => { if (tab === 'build' && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' &&
   !e.target.matches('input:not([type=checkbox])')) { e.preventDefault(); undo(); } });
 $('beither').onchange = calcAll;
+const saveCourse = (ext, make) => { const P = courseOf(legs.map(g => g.opts[g.pick])), a = document.createElement('a');
+  const name = $('bname').value.trim() || `Route ${km(P[P.length - 1].d)} km`;
+  a.href = URL.createObjectURL(new Blob([make(name, P, Date.now())])); a.download = name + ext;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); };
+$('btcx').onclick = () => saveCourse('.tcx', tcxCourse);
+$('bfit').onclick = () => saveCourse('.fit', fitCourse);
 const km = m => (m / 1000).toFixed(1);
 function renderBuild() {
   if (peek) { peek.remove(); peek = null; }
@@ -983,6 +1030,7 @@ function renderBuild() {
   $('btotal').innerHTML = !legs.length ? (pts.length ? '<p class="mute">Now drop point 2.</p>' : '') :
     `<p><b>${km(sum(o => o.m))} km, ${fmtT(sum(o => o.mov))} moving</b>` +
     (miss ? ` <span style="color:#c92a2a">(${miss} leg${miss > 1 ? 's' : ''} with no way left out)</span>` : '') + '</p>';
+  $('bsave').style.display = legs.length && !miss ? '' : 'none';
   $('blegs').innerHTML = legs.map((g, k) => `<h3>${k + 1} to ${to(k)}${to(k) === 1 ? ' (back to start)' : ''}</h3>` + (g.opts.length
     ? '<table><tr><th>Way</th><th>km</th><th>Moving</th><th>Slower by</th></tr>' +
       g.opts.map((o, w) => `<tr class="res${w === g.pick ? ' sel' : ''}" data-k="${k}" data-w="${w}"><td>${w + 1}</td><td>${km(o.m)}</td>` +
@@ -1107,6 +1155,26 @@ def build():
           f"({OUT.stat().st_size / 1e6:.1f} MB)")
 
 
+def check_course(made):
+    """The route builder's Garmin courses, read back by fetch.py's own TCX and FIT readers (fitdecode checks the CRCs)."""
+    import io
+    import fitdecode
+    import fetch
+    pts, tcx, fit = made[0], made[1].encode(), base64.b64decode(made[2])
+    raw = [(round(p["la"], 5), round(p["lo"], 5), p["t"]) for p in pts]
+    for kind, got in (("TCX", fetch.parse_tcx(tcx)), ("FIT", fetch.parse_fit(fit))):
+        want = [(a, b, c) for a, b, c in raw if any(g[2] == c for g in got)]
+        assert len(got) > len(pts) * .9 and all(abs(g[0] - w[0]) < 2e-5 and abs(g[1] - w[1]) < 2e-5 and g[2] == w[2] for g, w in zip(got, want)), \
+            f"{kind} points come back where and when they were: {len(got)} of {len(pts)}"
+        assert abs(got[-1][3] - pts[-1]["d"]) <= 1, f"{kind} distance: {got[-1][3]} against {pts[-1]['d']}"
+    with fitdecode.FitReader(io.BytesIO(fit), check_crc=fitdecode.CrcCheck.RAISE, error_handling=fitdecode.ErrorHandling.RAISE) as fr:
+        ms = [m for m in fr if isinstance(m, fitdecode.FitDataMessage)]
+    assert [m.name for m in ms if m.name != "record"] == ["file_id", "course", "lap", "event", "event"] and ms[-1].name == "event", "Garmin's message order"
+    assert ms[0].get_value("type") == "course" and ms[1].get_value("name") == "A <b> & é" and ms[1].get_value("sport") == "cycling", "type, name, sport"
+    assert ms[3].get_value("event_type") == "start" and ms[-1].get_value("event_type") == "stop_disable_all", "timer start and stop"
+    print("Garmin course OK: 8 assertions")
+
+
 def self_test():
     """Synthetic tracks along a meridian: A at 0.000 lat, B at 0.010 (about 1.1 km apart)."""
     def ride(rid, lats, lon=0.0, step=10, alt=None):
@@ -1122,10 +1190,11 @@ def self_test():
     # across each other at (0.01, 0); 't' turned there from n onto e. 'slow' goes east, then north (14 s a point); 'far' goes
     # 5 km round (over 1.5x as slow: a detour, not listed). 'up' and 'down' are the two carriageways of a road 49 m apart;
     # 'side' is another road going the same way as 'up', 30 m east of it and in the same cells.
+    # 'paused' moves 111 m in every 40 s gap: the watch was off, so nobody knows the road between.
     k11, k13 = [k / 1000 for k in range(11)], [k / 1000 for k in range(-2, 11)]
     roads = [ride("n", [k / 1000 for k in range(13)]), ride("e", [0.01] * 13, k13),
              ride("t", [0.008, 0.009, 0.01, 0.01, 0.01], [0, 0, 0, 0.001, 0.002]),
-             ride("up", k11, 0.02978), ride("down", k11[::-1], 0.03022), ride("side", k11, 0.03005),
+             ride("up", k11, 0.02978), ride("down", k11[::-1], 0.03022), ride("side", k11, 0.03005), ride("paused", k11, 0.05, 40),
              ride("slow", [0.0] * 11 + k11[1:], k11 + [0.01] * 10, 14),
              ride("far", [-k / 1000 for k in range(11)] + [-0.01] * 20 + [-0.01 + k / 1000 for k in range(1, 21)] + [0.01] * 10,
                   [0.0] * 11 + [k / 1000 for k in range(1, 21)] + [0.02] * 20 + [0.02 - k / 1000 for k in range(1, 11)])]
@@ -1207,13 +1276,17 @@ const ON = ways(G, UP, snap(G, [0.005, 0.02978], 300), 3)[0];
 assert(ON.mov === 40, 'but on along the same one');
 assert(ON.ll.every(p => Math.abs(p[1] - 0.02978) < 1e-6), 'drawn on the road ridden, not between it and the one beside it');
 assert(ways(G, UP, snap(G, [0.005, 0.03008], 300), 3).length === 0, 'no hop onto a road beside it going the same way');
+assert(ways(G, snap(G, [0.001, 0.05], 300), snap(G, [0.005, 0.05], 300), 3).length === 0, 'no way across a stretch moved with the watch paused');
 let calcs = 0; const calc = () => { calcs++; return []; }, [a1, a2, a3, a4] = [1, 2, 3, 4].map(n => ({n})), ends = L => L.map(g => g.a.n + '' + g.b.n).join();
 const L3 = linkLegs([a1, a2, a3], true, [], calc), L4 = linkLegs([a1, a2, a3, a4], true, L3, calc);
 assert(ends(L3) === '12,23,31' && ends(L4) === '12,23,34,41', 'a point added to a loop goes in before the way back ' + ends(L4));
 assert(calcs === 5 && L4[0] === L3[0], 'and only the two legs it touches are worked out again');
 assert(ends(linkLegs([a1, a3, a4], true, L4, calc)) === '13,34,41' && calcs === 6, 'taking a point out joins the points either side of it');
 assert(ends(linkLegs([a1, a2], true, [], calc)) === '12,21' && !linkLegs([a1], true, [], calc).length, 'two points make an out and back, one makes nothing');
-console.log('route builder OK: 13 assertions');
+console.log('route builder OK: 14 assertions');
+const CP = courseOf([W[0], {...W[0], ll: [...W[0].ll].reverse()}]), CAT = Date.UTC(2026, 0, 5, 6);
+assert(CP.every((p, k) => !k || p.t > CP[k - 1].t && p.d > CP[k - 1].d) && Math.abs(CP[CP.length - 1].t - 400) < 9, 'a course only ever goes forward ' + CP[CP.length - 1].t);
+console.log('COURSE ' + JSON.stringify([CP, tcxCourse('A <b> & é', CP, CAT), Buffer.from(fitCourse('A <b> & é', CP, CAT)).toString('base64')]));
 const LK = %s.map(decode), lk = id => LK.find(r => r.id === id);
 const res = alike(LK, lk('ref'), 20, 80), at = id => res.findIndex(g => g.r.id === id);
 assert(at('ref') < 0 && res.length, 'the marked stretch is left out of its own results ' + JSON.stringify(res.map(g => [g.r.id, g.e])));
@@ -1287,8 +1360,10 @@ console.log('stretch finder OK: 4 assertions');
         res = subprocess.run(["node", "-"], input=js, encoding="utf-8", capture_output=True)  # utf-8: cp1252 hung on a non-ASCII test message
     except FileNotFoundError:
         sys.exit("self-test needs node on PATH (the matcher is the page's own JavaScript)")
-    print(res.stdout.strip())  # both: a failure after some tests passed is on stderr
+    print("\n".join(x for x in res.stdout.strip().splitlines() if not x.startswith("COURSE ")))  # both: a failure after some tests passed is on stderr
     print(res.stderr.strip())
+    if not res.returncode:
+        check_course(json.loads(next(x for x in res.stdout.splitlines() if x.startswith("COURSE "))[7:]))
     sys.exit(res.returncode)
 
 
