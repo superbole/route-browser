@@ -77,7 +77,7 @@ Unregister-ScheduledTask -TaskName "Route browser refresh" -Confirm:$false
 - **Map** / **Aerial** at the top right of the map switches the backdrop to aerial photos (Esri's, free, no key); the page remembers it.
 - Runs start unticked. The filters apply to every tab; a route shows when any of its rides passes them. Leaving a tab puts the map back to all rides
   (the route builder keeps its route). The tab, ticks and sliders are remembered in your browser.
-- In the A to B and Route builder tabs, a click on the map or on a ride drops a point. *Start from home* puts the first one at home; in the builder, *Back to start* adds a last one at point 1.
+- In the A to B and Route builder tabs, a click on the map or on a ride drops a point. *Start from home* puts the first one at home; in the builder, *Back to start* makes the route a loop.
 - Each tab has a blue **How to use** box: click it for the steps. Hover a column heading with a dotted
   underline to see what it means. Ride names open the activity in Garmin Connect.
 
@@ -193,7 +193,15 @@ Copernicus terrain tiles for the area (public, about 37 MB each), keeps what no 
 ### Route builder
 
 Click the map to drop point 1, then 2, 3 and so on. Each point snaps to the nearest road you have
-ridden (within 300 m; a red point found none), and you can drag it. Each leg takes the fastest way
+ridden (within 300 m; a red point found none).
+
+- Drag a point to move it; click it to remove it.
+- Drag the route line, or click it, to put a new point in there.
+- Drag a number in the list onto another to change the order; × removes the point.
+- *Back to start* makes a loop. Points you add after that go in before the way home; click it again to undo the loop.
+- *Reverse* plans it the other way round. *Undo* (or Ctrl+Z) takes back the last change, *Clear* included.
+
+Each leg takes the fastest way
 between its two points along roads you have ridden, joining pieces of different rides, timed at your
 average moving time on each ~50 m piece. It turns only where one of your rides turned, so it never
 drops off a bridge onto the road below, crosses to the other side of a dual carriageway, or hops to

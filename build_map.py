@@ -242,6 +242,11 @@ function ways(G, S, T, n) {  // the fastest way, then up to n-1 others: re-run w
   }
   return out;
 }
+function linkLegs(pts, loop, old, calc) {  // the legs joining pts in order (and back to the first in a loop); a leg whose ends did not change is kept
+  const n = pts.length;
+  return Array.from({length: n < 2 ? 0 : loop ? n : n - 1}, (_, k) => { const a = pts[k], b = pts[(k + 1) % n];
+    return old.find(g => g.a === a && g.b === b) || {a, b, opts: calc(a, b), pick: 0}; });
+}
 // roads like this one: a stretch's height profile (every 25 m, smoothed over 125 m, its own mean taken off so only the shape
 // counts) slid along every ride, both ways round, scored by the root-mean-square height difference in metres.
 // Tolerances (fractions): tol.s and tol.e let the first and second half be that much steeper or gentler (each half's
@@ -390,6 +395,9 @@ h2 { font-size:15px; margin:14px 0 6px; } h3 { font-size:13px; margin:12px 0 4px
 .mute { color:var(--mute); font-size:12px; }
 button { font:inherit; padding:3px 9px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); cursor:pointer; }
 button.on { border-color:var(--acc); color:var(--acc); }
+#bpts { display:flex; flex-wrap:wrap; gap:4px; } #bpts:not(:empty) { margin:6px 0; }
+#bpts span { border:1px solid var(--line); border-radius:12px; padding:1px 4px 1px 10px; cursor:grab; user-select:none; }
+#bpts span.over { border-color:var(--acc); } #bpts button { border:0; padding:0 5px; background:none; }
 input[type=date], input[type=number], select { font:inherit; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; }
 table { width:100%; border-collapse:collapse; font-size:12.5px; }
 th { text-align:left; cursor:pointer; border-bottom:1px solid var(--line); padding:3px 4px; white-space:nowrap; user-select:none; }
@@ -491,18 +499,21 @@ td.n { max-width:120px; overflow:hidden; text-overflow:ellipsis; }
   <div id="likeres"></div>
   <table id="res"></table></div>
   <div id="buildbox"><div class="mute">Click the map to drop point 1, then 2, 3 and so on; each snaps to the nearest road you have
-    ridden, and you can drag it. Each leg takes the fastest way along roads you have ridden, joining pieces of different rides, timed
+    ridden. Drag a point to move it, click it to remove it, drag the route line to pull it through another road. Each leg takes the fastest way along roads you have ridden, joining pieces of different rides, timed
     at your average moving time on each piece; up to two other ways are listed if they are not much slower. Click a way to use it;
     hover to see it in orange.</div>
   <details class="help"><summary>ⓘ How to use Route builder</summary><ol>
-    <li>Click the map for point 1, or <i>Start from home</i> to put it there, then 2, 3 and so on. Drag a point to move it; a red point found no road you have ridden near it.</li>
-    <li><i>Back to start</i> adds a last point at point 1, to plan the way home. Points you click after it carry on from there.</li>
+    <li>Click the map for point 1, or <i>Start from home</i> to put it there, then 2, 3 and so on. A red point found no road you have ridden near it.</li>
+    <li>Drag a point to move it. Click a point to remove it. Drag the route line, or click it, to put a new point in there.</li>
+    <li>To change the order, drag a number in the list under the buttons onto the place it should take (or pick it with Tab and use the arrow keys). Its × removes the point.</li>
+    <li><i>Back to start</i> makes it a loop: the way home from the last point. Points you click after that go in before the way home. Click it again to undo the loop.</li>
+    <li><i>Undo</i> (or Ctrl+Z) takes back the last change, <i>Clear</i> included. <i>Reverse</i> plans it the other way round.</li>
     <li>Each leg shows the fastest way and up to two others. Click a way to use it.</li>
     <li>Roads only count the way you rode them. Tick <i>Use roads both ways</i> if that blocks a route.</li>
   </ol>The dates and ride types at the top choose the roads: click <i>All years</i> to use every road you have ridden, untick mountain biking to plan on the road only.</details>
-  <div class="row"><button id="bhome" title="Put point 1 at home, before any points already on the map">Start from home</button><button id="bback" disabled title="Add a last point at point 1, so the route ends where it starts">Back to start</button><button id="bundo">Remove last point</button><button id="bclear">Clear</button>
+  <div class="row"><button id="bhome" title="Put point 1 at home, before any points already on the map">Start from home</button><button id="bback" disabled title="Make it a loop that ends at point 1; click again to undo the loop">Back to start</button><button id="brev" disabled title="The same points the other way round">Reverse</button><button id="bundo" disabled title="Take back the last change (Ctrl+Z)">Undo</button><button id="bclear">Clear</button>
     <label title="A road you have ridden only one way counts for the other way too, at the same time"><input type="checkbox" id="beither"> Use roads both ways</label></div>
-  <div id="btotal"></div><div id="blegs"></div></div>
+  <div id="bpts"></div><div id="btotal"></div><div id="blegs"></div></div>
 </div></div>
 <script>const DATA = "__DATA__";</script>
 <script>
@@ -812,7 +823,7 @@ function place(which, ll) {
 ABCD.forEach(w => pt[w].m.on('drag', e => { pt[w].c.setLatLng(e.latlng); }).on('dragend', e => { place(w, e.target.getLatLng()); update(); }));
 const showActive = () => ABCD.forEach(w => $('set' + w).className = active === w ? 'on' : '');
 function drop(ll) {  // a click on the map or a ride, in the A to B or builder tab, drops a point; true when it did
-  if (tab === 'build') { addPt(ll); return true; }
+  if (tab === 'build') { if (!bent) insPt(pts.length, ll); return true; }
   if (tab !== 'ab') return false;
   const w = active || (!A ? 'A' : !B ? 'B' : !PC ? 'C' : !PD ? 'D' : null);
   if (!w) return false;
@@ -905,47 +916,83 @@ function showLike(g) {
     line(likes.ref, '#868e96') + line(y, HOT) + `</svg><div class="mute">Grey: your stretch. Orange: this place, from the green dot.
     ${Math.round(hi - lo)} m from lowest to highest.</div>`;
 }
-function refilter() { update(); renderRoutes(); renderSpots(); if (pts.length) calcAll(); else G = null; }  // the builder's roads come from the filtered rides
+function refilter() { update(); renderRoutes(); renderSpots(); calcAll(); }  // the builder's roads come from the filtered rides
 
 // route builder: click points in order; each leg is routed over the road graph of the shown rides (graph() above)
-let pts = [], legs = [], G = null, peek = null;
+let pts = [], legs = [], loop = false, G = null, peek = null, past = [], gen = 0, bent = false;  // gen: which road graph pts and legs belong to
 const bLayer = L.featureGroup().addTo(map), LEGCOL = ['#1c7ed6', '#f76707'], SNAP = 300;
 const graphNow = () => G || (G = graph(visible(), $('beither').checked));  // built on first use, again after a filter change
 const snapPt = ll => { const u = snap(graphNow(), ll, SNAP); return {u, ll: u.length ? [G.la[u[0]], G.lo[u[0]]] : ll}; };
-const calcLeg = k => { const s = pts[k].u, t = pts[k + 1].u; legs[k] = {opts: s.length && t.length ? ways(G, s, t, 3) : [], pick: 0}; };
-function calcAll() { G = null; pts = pts.map(p => snapPt(p.ll)); legs = []; for (let k = 0; k + 1 < pts.length; k++) calcLeg(k); renderBuild(); }
-function addPt(ll) { pts.push(snapPt([ll.lat, ll.lng])); if (pts.length > 1) calcLeg(pts.length - 2); renderBuild(); }
+function relink() { if (pts.length < 2) loop = false;
+  legs = linkLegs(pts, loop, legs, (a, b) => a.u.length && b.u.length ? ways(graphNow(), a.u, b.u, 3) : []); renderBuild(); }
+function edit(f) {  // every change goes through here, so Undo can take it back
+  past.push({pts: [...pts], legs: legs.map(g => ({...g})), loop, gen}); if (past.length > 100) past.shift(); f(); relink(); }
+const resnap = () => { pts = pts.map(p => snapPt(p.ll)); legs = []; };
+function calcAll() { G = null; gen++; resnap(); relink(); }
+function undo() { const p = past.pop(); if (!p) return; ({pts, legs, loop} = p); if (p.gen !== gen) resnap(); relink(); }
+const insPt = (k, ll) => edit(() => pts.splice(k, 0, snapPt([ll.lat, ll.lng])));
+let held = null;  // the point being dragged in the list
+const movePt = (from, to) => edit(() => pts.splice(to, 0, pts.splice(from, 1)[0]));  // it takes place to; the others shift along
+const hush = () => { bent = true; setTimeout(() => bent = false, 50); };  // the click that ends a drag is not a new point
+function bend(k, e) {  // press on leg k's line and drag: a new point where you let go. A press without a drag is left to click
+  if (e.originalEvent.button) return;
+  map.dragging.disable();
+  let m = null;
+  const move = v => { if (!m && v.containerPoint.distanceTo(e.containerPoint) < 5) return;
+    (m = m || L.marker(v.latlng, {interactive: false, icon: mk('+', '#1c7ed6').options.icon}).addTo(map)).setLatLng(v.latlng); };
+  map.on('mousemove', move);
+  document.addEventListener('mouseup', v => { map.off('mousemove', move); map.dragging.enable();
+    if (!m) return;
+    m.remove(); hush(); if (map.getContainer().contains(v.target)) insPt(k + 1, map.mouseEventToLatLng(v)); }, {once: true});  // let go off the map: nothing
+}
 $('bhome').onclick = () => { const p = snapPt(HOME); if (pts.length && pts[0].ll + '' === p.ll + '') return;  // already starts there
-  pts.unshift(p); if (pts.length > 1) { legs.unshift(null); calcLeg(0); } renderBuild(); };
-$('bback').onclick = () => { pts.push({...pts[0]}); calcLeg(pts.length - 2); renderBuild(); };
-$('bundo').onclick = () => { pts.pop(); legs.length = Math.max(0, pts.length - 1); renderBuild(); };
-$('bclear').onclick = () => { pts = []; legs = []; renderBuild(); };
+  edit(() => pts.unshift(p)); };
+$('bback').onclick = () => edit(() => loop = !loop);
+$('brev').onclick = () => edit(() => { pts.reverse(); if (loop) pts.unshift(pts.pop()); });  // a loop keeps its start
+$('bundo').onclick = undo;
+$('bclear').onclick = () => { if (pts.length) edit(() => pts = []); };
+document.addEventListener('keydown', e => { if (tab === 'build' && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' &&
+  !e.target.matches('input:not([type=checkbox])')) { e.preventDefault(); undo(); } });
 $('beither').onchange = calcAll;
 const km = m => (m / 1000).toFixed(1);
 function renderBuild() {
   if (peek) { peek.remove(); peek = null; }
   bLayer.clearLayers();
-  $('bback').disabled = pts.length < 2 || pts[pts.length - 1].ll + '' === pts[0].ll + '';  // nowhere to come back from
-  pts.forEach((p, k) => bLayer.addLayer(mk(String(k + 1), !p.u.length ? '#c92a2a' : '#495057').setLatLng(p.ll).on('dragend', e => {
-    const ll = e.target.getLatLng(); pts[k] = snapPt([ll.lat, ll.lng]);
-    if (k) calcLeg(k - 1); if (k + 1 < pts.length) calcLeg(k); renderBuild(); })));
+  $('bback').disabled = $('brev').disabled = pts.length < 2; $('bundo').disabled = !past.length; $('bback').className = loop ? 'on' : '';
+  const to = k => (k + 1) % pts.length + 1;  // the number of the point leg k ends at: 1 on a loop's way home
+  pts.forEach((p, k) => bLayer.addLayer(mk(String(k + 1), !p.u.length ? '#c92a2a' : '#495057').setLatLng(p.ll)
+    .bindTooltip(`Point ${k + 1}: drag to move, click to remove`, {offset: [12, 0]})
+    .on('click', () => { if (!bent) edit(() => pts.splice(k, 1)); })
+    .on('dragend', e => { const ll = e.target.getLatLng(); edit(() => pts[k] = snapPt([ll.lat, ll.lng])); hush(); })));
   legs.forEach((g, k) => { const o = g.opts[g.pick];
-    if (o) bLayer.addLayer(L.polyline(o.ll, {color: LEGCOL[k % 2], weight: 6, opacity: .9})
-      .bindTooltip(`${k + 1} to ${k + 2}: ${km(o.m)} km, ${fmtT(o.mov)} moving`, {sticky: true})); });
+    if (o) bLayer.addLayer(L.polyline(o.ll, {color: LEGCOL[k % 2], weight: 6, opacity: .9, interactive: false}))
+      .addLayer(L.polyline(o.ll, {weight: 18, opacity: 0})  // unseen and wider, so the line is easy to grab
+      .bindTooltip(`${k + 1} to ${to(k)}: ${km(o.m)} km, ${fmtT(o.mov)} moving<br>Drag to go another way`, {sticky: true})
+      .on('mousedown', e => bend(k, e)).on('click', e => { L.DomEvent.stop(e); if (!bent) insPt(k + 1, e.latlng); })); });
+  $('bpts').innerHTML = pts.map((p, k) => `<span draggable="true" tabindex="0" title="Drag onto another number to change the order">${k + 1} <button title="Remove point ${k + 1}">×</button></span>`).join('');
+  [...$('bpts').children].forEach((c, k) => {
+    c.querySelector('button').onclick = () => edit(() => pts.splice(k, 1));
+    c.onkeydown = e => { const j = k + ({ArrowLeft: -1, ArrowRight: 1}[e.key] || 0);
+      if (e.target === c && j !== k && pts[j]) { e.preventDefault(); movePt(k, j); $('bpts').children[j].focus(); } };
+    c.ondragstart = e => { held = k; e.dataTransfer.setData('text/plain', k + 1); };  // Firefox drags nothing without data
+    c.ondragend = () => held = null;
+    c.ondragover = e => { if (held !== null) { e.preventDefault(); c.className = 'over'; } };
+    c.ondragleave = () => c.className = '';
+    c.ondrop = e => { e.preventDefault(); if (held !== null && held !== k) movePt(held, k); else c.className = ''; held = null; }; });
   const ok = legs.filter(g => g.opts.length), sum = f => ok.reduce((s, g) => s + f(g.opts[g.pick]), 0), miss = legs.length - ok.length;
   $('btotal').innerHTML = !legs.length ? (pts.length ? '<p class="mute">Now drop point 2.</p>' : '') :
     `<p><b>${km(sum(o => o.m))} km, ${fmtT(sum(o => o.mov))} moving</b>` +
     (miss ? ` <span style="color:#c92a2a">(${miss} leg${miss > 1 ? 's' : ''} with no way left out)</span>` : '') + '</p>';
-  $('blegs').innerHTML = legs.map((g, k) => `<h3>${k + 1} to ${k + 2}</h3>` + (g.opts.length
+  $('blegs').innerHTML = legs.map((g, k) => `<h3>${k + 1} to ${to(k)}${to(k) === 1 ? ' (back to start)' : ''}</h3>` + (g.opts.length
     ? '<table><tr><th>Way</th><th>km</th><th>Moving</th><th>Slower by</th></tr>' +
       g.opts.map((o, w) => `<tr class="res${w === g.pick ? ' sel' : ''}" data-k="${k}" data-w="${w}"><td>${w + 1}</td><td>${km(o.m)}</td>` +
         `<td>${fmtT(o.mov)}</td><td>${w ? fmtT(o.mov - g.opts[0].mov) : 'fastest'}</td></tr>`).join('') + '</table>'
-    : `<p class="mute">${[k, k + 1].filter(i => !pts[i].u.length).map(i => `Point ${i + 1} (red) is not within ${SNAP} m of a road you have ridden. `).join('') ||
-      `No way from ${k + 1} to ${k + 2} along roads you have ridden, turning only where a ride turned${$('beither').checked ? '' :
+    : `<p class="mute">${[k, to(k) - 1].filter(i => !pts[i].u.length).map(i => `Point ${i + 1} (red) is not within ${SNAP} m of a road you have ridden. `).join('') ||
+      `No way from ${k + 1} to ${to(k)} along roads you have ridden, turning only where a ride turned${$('beither').checked ? '' :
         ' and going the way you rode them (tick Use roads both ways)'}. `}` +
       'Move a point, or check the filters.</p>')).join('');
   $('blegs').querySelectorAll('tr.res').forEach(tr => { const g = legs[+tr.dataset.k], w = +tr.dataset.w, o = g.opts[w];
-    tr.onclick = () => { g.pick = w; renderBuild(); };
+    tr.onclick = () => edit(() => g.pick = w);
     tr.onmouseenter = () => { peek = L.polyline(o.ll, {color: HOT, weight: 9, opacity: 1}).addTo(map); };
     tr.onmouseleave = () => { if (peek) { peek.remove(); peek = null; } }; });
 }
@@ -1160,7 +1207,13 @@ const ON = ways(G, UP, snap(G, [0.005, 0.02978], 300), 3)[0];
 assert(ON.mov === 40, 'but on along the same one');
 assert(ON.ll.every(p => Math.abs(p[1] - 0.02978) < 1e-6), 'drawn on the road ridden, not between it and the one beside it');
 assert(ways(G, UP, snap(G, [0.005, 0.03008], 300), 3).length === 0, 'no hop onto a road beside it going the same way');
-console.log('route builder OK: 9 assertions');
+let calcs = 0; const calc = () => { calcs++; return []; }, [a1, a2, a3, a4] = [1, 2, 3, 4].map(n => ({n})), ends = L => L.map(g => g.a.n + '' + g.b.n).join();
+const L3 = linkLegs([a1, a2, a3], true, [], calc), L4 = linkLegs([a1, a2, a3, a4], true, L3, calc);
+assert(ends(L3) === '12,23,31' && ends(L4) === '12,23,34,41', 'a point added to a loop goes in before the way back ' + ends(L4));
+assert(calcs === 5 && L4[0] === L3[0], 'and only the two legs it touches are worked out again');
+assert(ends(linkLegs([a1, a3, a4], true, L4, calc)) === '13,34,41' && calcs === 6, 'taking a point out joins the points either side of it');
+assert(ends(linkLegs([a1, a2], true, [], calc)) === '12,21' && !linkLegs([a1], true, [], calc).length, 'two points make an out and back, one makes nothing');
+console.log('route builder OK: 13 assertions');
 const LK = %s.map(decode), lk = id => LK.find(r => r.id === id);
 const res = alike(LK, lk('ref'), 20, 80), at = id => res.findIndex(g => g.r.id === id);
 assert(at('ref') < 0 && res.length, 'the marked stretch is left out of its own results ' + JSON.stringify(res.map(g => [g.r.id, g.e])));
