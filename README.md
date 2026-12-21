@@ -74,9 +74,10 @@ Unregister-ScheduledTask -TaskName "Route browser refresh" -Confirm:$false
   "Started and ended at home" uses your most common start point, worked out in the page each time.
 - The page opens on your last 12 months of rides, so it draws fast. **All years** shows the rest, or set the From date yourself; the
   Route builder and Roads alike use only the rides shown.
+- **Map** / **Aerial** at the top right of the map switches the backdrop to aerial photos (Esri's, free, no key); the page remembers it.
 - Runs start unticked. The filters apply to every tab; a route shows when any of its rides passes them. Leaving a tab puts the map back to all rides
   (the route builder keeps its route). The tab, ticks and sliders are remembered in your browser.
-- In the A to B and Route builder tabs, a click on the map or on a ride drops a point. *Start from home* puts the first one at home; in the builder, *Back to start* adds a last one at point 1.
+- In the A to B and Route builder tabs, a click on the map or on a ride drops a point. *Start from home* puts the first one at home; in the builder, *Back to start* makes the route a loop.
 - Each tab has a blue **How to use** box: click it for the steps. Hover a column heading with a dotted
   underline to see what it means. Ride names open the activity in Garmin Connect.
 
@@ -192,14 +193,35 @@ Copernicus terrain tiles for the area (public, about 37 MB each), keeps what no 
 ### Route builder
 
 Click the map to drop point 1, then 2, 3 and so on. Each point snaps to the nearest road you have
-ridden (within 300 m; a red point found none), and you can drag it. Each leg takes the fastest way
+ridden (within 300 m; a red point found none).
+
+- Drag a point to move it; click it to remove it.
+- Drag the route line, or click it, to put a new point in there.
+- Drag a number in the list onto another to change the order; × removes the point.
+- *Back to start* makes a loop. Points you add after that go in before the way home; click it again to undo the loop.
+- *Reverse* plans it the other way round. *Undo* (or Ctrl+Z) takes back the last change, *Clear* included.
+
+Each leg takes the fastest way
 between its two points along roads you have ridden, joining pieces of different rides, timed at your
 average moving time on each ~50 m piece. It turns only where one of your rides turned, so it never
-drops off a bridge onto the road below or crosses to the other side of a dual carriageway. Up to two
+drops off a bridge onto the road below, crosses to the other side of a dual carriageway, or hops to
+a road beside it. The line follows the points of a ride that did each piece. Up to two
 other ways are listed when they differ enough and are less than half as slow again; click one to use
 it, hover to see it in orange. The total adds up the ways you picked. Roads count only in the direction you rode them; tick Use roads both ways to drop that
 (the time is the one for the way you rode). The filters choose which rides make up the roads: untick
 mountain biking to plan on the road only.
+
+To ride a route on a Garmin, type a name (up to 15 characters) and save it as a course, one of two ways:
+
+- **For Garmin Connect (TCX):** on Garmin Connect's website go to Training & Planning, Courses, Import, pick
+  the file, then send the course to your device.
+- **For USB (FIT):** plug the device in and copy the file into the `NewFiles` folder in its `Garmin` folder.
+
+Do not import the FIT file into Garmin Connect: since July 2026 riders have reported that courses imported that way open as
+"Invalid course" on the device, while TCX works. The files hold your average times, but no
+heights and no turn cues. Garmin Connect adds heights and the climb itself when it imports a course, and replaces the
+times with one steady speed: set the speed you want with its Speed Calculator. A FIT file copied over USB skips all that,
+so it keeps your times and has no heights.
 
 ## Privacy
 
